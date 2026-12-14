@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="140.85103mm"
+   height="13.23532mm"
+   viewBox="0 0 140.85103 13.23532"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   sodipodi:docname="siuned.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="0.72604517"
+     inkscape:cx="388.40558"
+     inkscape:cy="69.554901"
+     inkscape:window-width="1920"
+     inkscape:window-height="1017"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs1">
+    <rect
+       x="52.467094"
+       y="-73.868149"
+       width="152.56879"
+       height="52.467094"
+       id="rect7-8-1" />
+    <rect
+       x="211.24908"
+       y="-268.54868"
+       width="158.09164"
+       height="74.558502"
+       id="rect6-8-8" />
+  </defs>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(-32.288077,-141.88234)">
+    <text
+       xml:space="preserve"
+       transform="matrix(0.29362111,0,0,0.29362111,6.4127427,220.30557)"
+       id="text6-9-7"
+       style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:13.3333px;font-family:Tahoma;-inkscape-font-specification:'Tahoma, Normal';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;white-space:pre;shape-inside:url(#rect6-8-8);display:inline;fill:#f4dfb9;fill-opacity:1;stroke-width:2"><tspan
+         x="211.25"
+         y="-256.38445"
+         id="tspan2">CPE
+</tspan><tspan
+         x="211.25"
+         y="-239.71783"
+         id="tspan3">Consejo Provincial
+</tspan><tspan
+         x="211.25"
+         y="-223.0512"
+         id="tspan4">de Educación</tspan></text>
+    <text
+       xml:space="preserve"
+       transform="matrix(0.29362111,0,0,0.29362111,16.594068,165.628)"
+       id="text7-0-7"
+       style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:13.3333px;font-family:Tahoma;-inkscape-font-specification:'Tahoma, Normal';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;white-space:pre;shape-inside:url(#rect7-8-1);display:inline;fill:#f4dfb9;fill-opacity:1;stroke-width:2"><tspan
+         x="52.466797"
+         y="-61.702814"
+         id="tspan5">Ministerio de
+</tspan><tspan
+         x="52.466797"
+         y="-45.036188"
+         id="tspan6">Educación</tspan></text>
+    <g
+       id="g14-5"
+       transform="matrix(0.18053631,0,0,0.18053631,343.79691,312.76616)">
+      <text
+         xml:space="preserve"
+         style="font-size:65.244px;font-family:Arial;-inkscape-font-specification:'Arial, Normal';text-align:end;letter-spacing:0px;text-anchor:end;fill:#f7dec0;fill-opacity:1;stroke-width:1.0874"
+         x="-991.92212"
+         y="-899.03491"
+         id="text13-1"><tspan
+           sodipodi:role="line"
+           id="tspan13-3"
+           x="-991.92212"
+           y="-899.03491"
+           style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-family:Arial;-inkscape-font-specification:'Arial Bold';fill:#f7dec0;fill-opacity:1;stroke-width:1.0874">SIUnEd</tspan></text>
+      <text
+         xml:space="preserve"
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:17.9652px;font-family:Arial;-inkscape-font-specification:'Arial, Normal';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;text-align:end;letter-spacing:0px;text-anchor:end;fill:#ffffff;fill-opacity:1;stroke-width:0.29942"
+         x="-944.58948"
+         y="-877.00397"
+         id="text14-8"><tspan
+           sodipodi:role="line"
+           id="tspan14-8"
+           x="-944.58948"
+           y="-877.00397"
+           style="stroke-width:0.29942">Sistema Integral de Unidades Educativas</tspan></text>
+    </g>
+  </g>
+</svg>
