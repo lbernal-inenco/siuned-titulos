@@ -10,6 +10,7 @@ import ChequeoTitulo from '../components/ChequeoTitulo.jsx'
 import Analitico from '../components/Analitico.jsx'
 import EditarTitulo from '../components/EditarTitulo.jsx'
 import HistorialTitulo from '../components/HistorialTitulo.jsx'
+import DetalleTitulo from '../components/DetalleTitulo.jsx'
 import Modal from '../components/Modal.jsx'
 import {
   IconBan,
@@ -17,6 +18,7 @@ import {
   IconCheck,
   IconDownload,
   IconEdit,
+  IconEye,
   IconFile,
   IconHistory,
   IconSort,
@@ -179,7 +181,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState(null)
-  const [sort, setSort] = useState({ key: 'fecha', dir: 1 }) // Rules: Order(TituloFechaPrim)
+  const [sort, setSort] = useState({ key: 'fecha', dir: -1 }) // Más reciente primero; el original usa Order(TituloFechaPrim), ascendente
 
   // AUTO_REFRESH = VARS_CHANGE: la grilla se refresca al cambiar cualquier filtro
   const set = (k) => (v) => {
@@ -446,14 +448,13 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               </Th>
               <Th k="estado">Estado</Th>
               <Th k="movimiento">Último movimiento</Th>
-              <th>Título</th>
               <th style={{ textAlign: 'right' }}>Acciones</th>
             </tr>
           </thead>
           <tbody>
             {pageRows.length === 0 && (
               <tr>
-                <td colSpan={10} className="empty">
+                <td colSpan={9} className="empty">
                   No hay títulos que coincidan con los filtros.
                 </td>
               </tr>
@@ -504,25 +505,16 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                     <div className="muted">{r.tituloUltimoApeNom}</div>
                   </td>
                   <td>
-                    {r.tituloAnaliticoSerie ? (
-                      <>
-                        {ld.tituloLink ? (
-                          <a href={ld.tituloLink} target="_analitico" rel="noreferrer" onClick={(e) => e.preventDefault()}>
-                            {r.tituloAnaliticoSerie}
-                          </a>
-                        ) : (
-                          r.tituloAnaliticoSerie
-                        )}
-                        <div className="muted">
-                          ID {r.tituloAnaliticoID} · Estado {r.tituloAnaliticoCod}
-                        </div>
-                      </>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                  <td>
                     <div className="actions">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="Ver más"
+                        aria-label="Ver más"
+                        onClick={() => setModal({ tipo: 'detalle', row: r })}
+                      >
+                        <IconEye />
+                      </button>
                       <button
                         type="button"
                         className="icon-btn"
@@ -604,7 +596,16 @@ export default function HWWTitulos({ data, setData, f, setF }) {
         />
       )}
 
-      {modal?.tipo === 'analitico' && <Analitico row={modal.row} onClose={() => setModal(null)} />}
+      {modal?.tipo === 'detalle' && (
+        <DetalleTitulo
+          row={modal.row}
+          ld={cargarFila(modal.row)}
+          proceso={PROCESO_DESC[modal.row.tituloStep]}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.tipo === 'analitico' &&<Analitico row={modal.row} onClose={() => setModal(null)} />}
 
       {modal?.tipo === 'info' && (
         <Modal title={modal.titulo} onClose={() => setModal(null)}>
