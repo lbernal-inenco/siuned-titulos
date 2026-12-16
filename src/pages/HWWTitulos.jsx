@@ -21,7 +21,6 @@ import {
   IconEye,
   IconFile,
   IconHistory,
-  IconSort,
   IconClipboardCheck,
   IconX,
 } from '../components/Icons.jsx'
@@ -165,23 +164,11 @@ const STAT_CARDS = [
   { etapa: 3, label: 'Rechazados', tono: 'red' },
 ]
 
-const SORTERS = {
-  numero: (r) => r.tituloSerie * 100000 + r.tituloNumero,
-  fecha: (r) => r.tituloFechaPrim.getTime(),
-  estudiante: (r) => r.tituloAluApeNom,
-  escuela: (r) => r.escuelaNombreCorto,
-  director: (r) => r.tituloDirector,
-  adjuntos: (r) => r.tituloDocumento,
-  estado: (r) => r.tituloStep,
-  movimiento: (r) => (r.tituloFirmaFecha ? r.tituloFirmaFecha.getTime() : 0),
-}
-
 // data / f se reciben de App para conservarlos al navegar a Estadísticas y volver.
 export default function HWWTitulos({ data, setData, f, setF }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState(null)
-  const [sort, setSort] = useState({ key: 'fecha', dir: -1 }) // Más reciente primero; el original usa Order(TituloFechaPrim), ascendente
 
   // AUTO_REFRESH = VARS_CHANGE: la grilla se refresca al cambiar cualquier filtro
   const set = (k) => (v) => {
@@ -204,9 +191,9 @@ export default function HWWTitulos({ data, setData, f, setF }) {
 
   const rows = useMemo(() => {
     const filtered = base.filter((r) => ETAPA_A_STEP[f.etapaBuscar].includes(r.tituloStep))
-    const get = SORTERS[sort.key]
-    return [...filtered].sort((a, b) => (get(a) > get(b) ? sort.dir : get(a) < get(b) ? -sort.dir : 0))
-  }, [base, f.etapaBuscar, sort])
+    // Orden fijo: más reciente primero; el original usa Order(TituloFechaPrim), ascendente
+    return filtered.sort((a, b) => b.tituloFechaPrim - a.tituloFechaPrim)
+  }, [base, f.etapaBuscar])
 
   // Series (períodos) presentes en la selección actual, para el texto sobre los indicadores
   const seriesVisibles = useMemo(() => [...new Set(base.map((r) => r.tituloSerie))].sort((a, b) => b - a), [base])
@@ -273,18 +260,6 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   }
 
   const info = (titulo, texto) => setModal({ tipo: 'info', titulo, texto })
-
-  const Th = ({ k, children, className = '' }) => (
-    <th
-      className={`sortable ${sort.key === k ? 'sorted' : ''} ${className}`}
-      onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}
-    >
-      {children}
-      <span className="sort">
-        <IconSort dir={sort.key === k ? sort.dir : 0} />
-      </span>
-    </th>
-  )
 
   const serieTxt = Number(f.cicloAnio) ? `Serie ${f.cicloAnio}` : 'Todas las series'
   const listaSeries = (xs) => (xs.length <= 1 ? String(xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
@@ -438,16 +413,16 @@ export default function HWWTitulos({ data, setData, f, setF }) {
         <table className="grid">
           <thead>
             <tr>
-              <Th k="numero">N.º</Th>
-              <Th k="fecha">Fecha envío</Th>
-              <Th k="estudiante">Estudiante</Th>
-              <Th k="escuela">Escuela</Th>
-              <Th k="director">Director</Th>
-              <Th k="adjuntos" className="num">
+              <th>N.º</th>
+              <th>Fecha envío</th>
+              <th>Estudiante</th>
+              <th>Escuela</th>
+              <th>Director</th>
+              <th className="num">
                 Adjuntos
-              </Th>
-              <Th k="estado">Estado</Th>
-              <Th k="movimiento">Último movimiento</Th>
+              </th>
+              <th>Estado</th>
+              <th>Último movimiento</th>
               <th style={{ textAlign: 'right' }}>Acciones</th>
             </tr>
           </thead>
