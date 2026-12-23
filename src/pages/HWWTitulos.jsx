@@ -2,13 +2,15 @@
 // de "Auditoría de Preinscripciones". La lógica sigue el objeto original de Siuned18.xml:
 //   - Conditions: filtros por Serie, Estado (EtapaBuscar), Escuela, fechas, Director, Operador, DNI, adjuntos, nombre
 //   - Grid1.Load: estado y acciones disponibles (Confirmar / Rechazar) según TituloStep
-// Respecto del original se quitaron los botones "Verificar" y "Update fechas".
+// Respecto del original se quitaron los botones "Verificar" y "Update fechas" y la modificación del título.
+// Pedidos de la reunión de diciembre: estado ANULADO, urgentes (máx. 5 por escuela), filtro por tipo de fecha
+// y orden por fecha de envío ascendente o descendente.
 // No hay backend: todo opera sobre datos mock en memoria.
 import { useEffect, useMemo, useState } from 'react'
-import { D_TituloStep } from '../data/mockTitulos.js'
+import { D_TituloStep, MAX_URGENTES_POR_ESCUELA, enTramite, esUrgente, urgentesDeEscuela } from '../data/mockTitulos.js'
 import ChequeoTitulo from '../components/ChequeoTitulo.jsx'
 import Analitico from '../components/Analitico.jsx'
-import EditarTitulo from '../components/EditarTitulo.jsx'
+import AnularTitulo from '../components/AnularTitulo.jsx'
 import HistorialTitulo from '../components/HistorialTitulo.jsx'
 import DetalleTitulo from '../components/DetalleTitulo.jsx'
 import Modal from '../components/Modal.jsx'
@@ -17,8 +19,9 @@ import {
   IconChart,
   IconCheck,
   IconDownload,
-  IconEdit,
   IconEye,
+  IconFlag,
+  IconSort,
   IconFile,
   IconHistory,
   IconClipboardCheck,
@@ -33,6 +36,7 @@ const ETAPAS = [
   { value: 2, label: 'Verificados' },
   { value: 4, label: 'Legalizados' },
   { value: 3, label: 'Rechazados' },
+  { value: 5, label: 'Anulados' },
 ]
 
 const ETAPA_A_STEP = {
@@ -40,7 +44,8 @@ const ETAPA_A_STEP = {
   2: [D_TituloStep.VERIFICADO],
   3: [D_TituloStep.RECHAZADO],
   4: [D_TituloStep.APROBADO],
-  0: [D_TituloStep.FIRMADO, D_TituloStep.VERIFICADO, D_TituloStep.APROBADO, D_TituloStep.RECHAZADO],
+  5: [D_TituloStep.ANULADO],
+  0: [D_TituloStep.FIRMADO, D_TituloStep.VERIFICADO, D_TituloStep.APROBADO, D_TituloStep.RECHAZADO, D_TituloStep.ANULADO],
 }
 
 // Mock de PgetProcesoDesc
@@ -49,29 +54,47 @@ const PROCESO_DESC = {
   [D_TituloStep.VERIFICADO]: 'Verificado por Títulos',
   [D_TituloStep.APROBADO]: 'Legalizado por Títulos',
   [D_TituloStep.RECHAZADO]: 'Rechazado por Títulos',
+  [D_TituloStep.ANULADO]: 'Anulado por Títulos',
 }
+
+// Fechas por las que se puede filtrar: solo envío (TituloFechaPrim) y último movimiento (TituloFecha).
+// Las fechas de cada estado (verificación, legalización, rechazo, anulación) se quitaron a pedido.
+const TIPOS_FECHA = [
+  { value: 'envio', label: 'Envío' },
+  { value: 'ultimo', label: 'Último movimiento' },
+]
+
+function fechaDeTipo(r, tipo) {
+  return tipo === 'ultimo' ? r.tituloFirmaFecha : r.tituloFechaPrim
+}
+
+const claveTitulo = (r) => `${r.tituloSerie}-${r.tituloNumero}`
+// Se puede enviar a legalizar lo que está verificado (el mismo caso en que Grid1.Load habilita "Aprobar el título")
+const puedeLegalizar = (r) => r.tituloStep === D_TituloStep.VERIFICADO
 
 function fmtDate(d) {
   if (!d) return '—'
   return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-function isoToDate(iso) {
+function isoToDate(iso, finDelDia = false) {
   if (!iso) return null
   const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d)
+  return finDelDia ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d)
 }
 
 export const INITIAL_FILTERS = {
   cicloAnio: '',
   etapaBuscar: 2, // Event Start: &EtapaBuscar = 2 cuando el operador no tiene escuelas asignadas
   escuelaNombreCorto: '',
+  tipoFecha: 'envio',
   fechaDesde: '',
   fechaHasta: '',
   director: '',
   operCod: '',
   aluDocNro: '',
   isAdjunto: '',
+  urgente: '',
   aluApeNom: '',
 }
 
@@ -80,7 +103,7 @@ function aplicarCondiciones(rows, f) {
   const ciclo = Number(f.cicloAnio) || 0
   const doc = Number(f.aluDocNro) || 0
   const desde = isoToDate(f.fechaDesde)
-  const hasta = isoToDate(f.fechaHasta)
+  const hasta = isoToDate(f.fechaHasta, true)
   const esc = f.escuelaNombreCorto.trim().toUpperCase()
   const ape = f.aluApeNom.trim().toUpperCase()
   const dir = f.director.trim().toLowerCase()
@@ -95,8 +118,15 @@ function aplicarCondiciones(rows, f) {
     if (!ETAPA_A_STEP[0].includes(r.tituloStep)) return false
     if (dir && !r.tituloDirector.toLowerCase().includes(dir)) return false
     if (ope && !r.tituloUltimoApeNom.toLowerCase().includes(ope)) return false
-    if (desde && r.tituloFechaPrim < desde) return false
-    if (hasta && r.tituloFechaPrim > hasta) return false
+    // Rango sobre el tipo de fecha elegido; sin esa fecha (por ejemplo, un título nunca rechazado) queda afuera
+    if (desde || hasta) {
+      const fecha = fechaDeTipo(r, f.tipoFecha)
+      if (!fecha) return false
+      if (desde && fecha < desde) return false
+      if (hasta && fecha > hasta) return false
+    }
+    if (f.urgente === 'S' && !esUrgente(r)) return false
+    if (f.urgente === 'N' && esUrgente(r)) return false
     if (f.isAdjunto === 'S' && !(r.tituloDocumento > 0)) return false
     if (f.isAdjunto === 'N' && r.tituloDocumento !== 0) return false
     return true
@@ -105,7 +135,7 @@ function aplicarCondiciones(rows, f) {
 
 // Grid1.Load: estado visible y acciones disponibles por fila
 function cargarFila(r) {
-  const out = { estado: '', tono: 'gray', confirmar: null, rechazar: false, tituloLink: r.tituloAnaliticoURL || '' }
+  const out = { estado: '', tono: 'gray', confirmar: null, rechazar: false, anular: false, tituloLink: r.tituloAnaliticoURL || '' }
   switch (r.tituloStep) {
     case D_TituloStep.SIN_FIRMAR:
       Object.assign(out, { estado: 'Sin firmar', tono: 'amber' })
@@ -130,7 +160,10 @@ function cargarFila(r) {
     case D_TituloStep.APROBADO:
       if (r.tituloAnaliticoCod === '10') Object.assign(out, { estado: 'Anulado', tono: 'red', tituloLink: '' })
       else if (r.tituloAnaliticoCod === '11') Object.assign(out, { estado: 'Rechazado', tono: 'red', tituloLink: '' })
-      else Object.assign(out, { estado: 'Legalizado', tono: 'blue' })
+      else Object.assign(out, { estado: 'Legalizado', tono: 'blue', anular: true })
+      break
+    case D_TituloStep.ANULADO:
+      Object.assign(out, { estado: 'Anulado', tono: 'anulado', tituloLink: '' })
       break
     case D_TituloStep.RECHAZADO:
       Object.assign(out, { estado: 'Rechazado', tono: 'red', tituloLink: '' })
@@ -162,6 +195,7 @@ const STAT_CARDS = [
   { etapa: 2, label: 'Verificados', tono: 'green' },
   { etapa: 4, label: 'Legalizados', tono: 'blue' },
   { etapa: 3, label: 'Rechazados', tono: 'red' },
+  { etapa: 5, label: 'Anulados', tono: 'gray' },
 ]
 
 // data / f se reciben de App para conservarlos al navegar a Estadísticas y volver.
@@ -169,11 +203,17 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState(null)
+  // Orden por fecha de envío: descendente (más reciente primero) por defecto; el original usa Order(TituloFechaPrim)
+  const [ordenFecha, setOrdenFecha] = useState(-1)
+  // Títulos marcados para enviar a legalizar en lote (claves serie-número); se conserva al cambiar de página
+  const [seleccion, setSeleccion] = useState(() => new Set())
 
-  // AUTO_REFRESH = VARS_CHANGE: la grilla se refresca al cambiar cualquier filtro
+  // AUTO_REFRESH = VARS_CHANGE: la grilla se refresca al cambiar cualquier filtro.
+  // Al cambiar un filtro se vacía la selección, para no enviar títulos que ya no se ven.
   const set = (k) => (v) => {
     setF((prev) => ({ ...prev, [k]: v }))
     setCurrentPage(1)
+    setSeleccion(new Set())
   }
 
   useEffect(() => {
@@ -185,15 +225,14 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   const base = useMemo(() => aplicarCondiciones(data, f), [data, f])
   const counts = useMemo(() => {
     const c = { 0: base.length }
-    for (const etapa of [1, 2, 3, 4]) c[etapa] = base.filter((r) => ETAPA_A_STEP[etapa].includes(r.tituloStep)).length
+    for (const etapa of [1, 2, 3, 4, 5]) c[etapa] = base.filter((r) => ETAPA_A_STEP[etapa].includes(r.tituloStep)).length
     return c
   }, [base])
 
   const rows = useMemo(() => {
     const filtered = base.filter((r) => ETAPA_A_STEP[f.etapaBuscar].includes(r.tituloStep))
-    // Orden fijo: más reciente primero; el original usa Order(TituloFechaPrim), ascendente
-    return filtered.sort((a, b) => b.tituloFechaPrim - a.tituloFechaPrim)
-  }, [base, f.etapaBuscar])
+    return filtered.sort((a, b) => ordenFecha * (a.tituloFechaPrim - b.tituloFechaPrim))
+  }, [base, f.etapaBuscar, ordenFecha])
 
   // Series (períodos) presentes en la selección actual, para el texto sobre los indicadores
   const seriesVisibles = useMemo(() => [...new Set(base.map((r) => r.tituloSerie))].sort((a, b) => b - a), [base])
@@ -211,12 +250,36 @@ export default function HWWTitulos({ data, setData, f, setF }) {
       { label: 'Con adjuntos', value: conAdj },
       { label: 'Sin adjuntos', value: rows.length - conAdj },
       { label: 'Analítico con JSON', value: rows.filter((r) => r.tituloAnaliticoTieneJson).length },
+      { label: 'Urgentes', value: rows.filter(esUrgente).length },
     ]
   }, [rows])
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_ROWS))
   const page = Math.min(currentPage, pageCount)
   const pageRows = rows.slice((page - 1) * PAGE_ROWS, page * PAGE_ROWS)
+
+  // Selección para legalizar en lote: solo cuenta lo que sigue visible y verificado
+  const legalizables = useMemo(() => rows.filter(puedeLegalizar), [rows])
+  const seleccionados = useMemo(() => legalizables.filter((r) => seleccion.has(claveTitulo(r))), [legalizables, seleccion])
+  const legalizablesPagina = pageRows.filter(puedeLegalizar)
+  const paginaCompleta = legalizablesPagina.length > 0 && legalizablesPagina.every((r) => seleccion.has(claveTitulo(r)))
+  const paginaParcial = !paginaCompleta && legalizablesPagina.some((r) => seleccion.has(claveTitulo(r)))
+
+  const toggleSeleccion = (r) =>
+    setSeleccion((prev) => {
+      const next = new Set(prev)
+      const k = claveTitulo(r)
+      if (next.has(k)) next.delete(k)
+      else next.add(k)
+      return next
+    })
+
+  const toggleSeleccionPagina = () =>
+    setSeleccion((prev) => {
+      const next = new Set(prev)
+      legalizablesPagina.forEach((r) => (paginaCompleta ? next.delete(claveTitulo(r)) : next.add(claveTitulo(r))))
+      return next
+    })
 
   // Registra el paso con el usuario actual (alimenta también la pantalla de estadísticas)
   const OPERADOR_ACTUAL = 'USUARIO PROTOTIPO'
@@ -226,12 +289,47 @@ export default function HWWTitulos({ data, setData, f, setF }) {
       [D_TituloStep.VERIFICADO]: { verificadoPor: OPERADOR_ACTUAL, verificadoFecha: ahora },
       [D_TituloStep.APROBADO]: { aprobadoPor: OPERADOR_ACTUAL, aprobadoFecha: ahora },
       [D_TituloStep.RECHAZADO]: { rechazadoPor: OPERADOR_ACTUAL, rechazadoFecha: ahora },
+      [D_TituloStep.ANULADO]: { anuladoPor: OPERADOR_ACTUAL, anuladoFecha: ahora },
     }[step]
+    // Al salir del trámite (legalizado, rechazado, anulado) el título deja de ser urgente
+    const urgente = step === D_TituloStep.FIRMADO || step === D_TituloStep.VERIFICADO ? row.tituloUrgente : false
     setData((all) =>
       all.map((r) =>
-        r === row ? { ...r, tituloStep: step, tituloFirmaFecha: ahora, tituloUltimoApeNom: OPERADOR_ACTUAL, ...actor, ...extra } : r,
+        r === row
+          ? { ...r, tituloStep: step, tituloFirmaFecha: ahora, tituloUltimoApeNom: OPERADOR_ACTUAL, tituloUrgente: urgente, ...actor, ...extra }
+          : r,
       ),
     )
+  }
+
+  const onUrgente = (row) => {
+    const id = `${row.tituloSerie}-${row.tituloNumero}`
+    if (row.tituloUrgente) {
+      setData((all) => all.map((r) => (r === row ? { ...r, tituloUrgente: false } : r)))
+      setToast(`Título ${id}: se quitó la marca de urgente.`)
+      return
+    }
+    if (urgentesDeEscuela(data, row) >= MAX_URGENTES_POR_ESCUELA) {
+      info(
+        'Límite de urgentes',
+        `La escuela ${row.escuelaNombreCorto} (CUE ${row.escuelaCue}-${row.escuelaAnexo}) ya tiene ${MAX_URGENTES_POR_ESCUELA} títulos urgentes en trámite. Para marcar este, primero hay que quitar la marca de alguno de ellos (filtro Urgentes = Sí).`,
+      )
+      return
+    }
+    setData((all) => all.map((r) => (r === row ? { ...r, tituloUrgente: true } : r)))
+    setToast(`Título ${id} marcado como urgente.`)
+  }
+
+  // PAnularTitulo (propuesto): pasa a ANULADO en lugar de RECHAZADO con TituloAnaliticoCod = '10'
+  const onAnular = (row, motivo) => {
+    actualizarStep(row, D_TituloStep.ANULADO, {
+      tituloAnulacion: motivo,
+      tituloAnaliticoCod: '10',
+      tituloAnaliticoDesc: 'ANULADO',
+      tituloAnaliticoURL: '',
+    })
+    setModal(null)
+    setToast(`Título ${row.tituloSerie}-${row.tituloNumero} anulado (simulado).`)
   }
 
   const onConfirmar = (row, pregunta) => {
@@ -241,14 +339,44 @@ export default function HWWTitulos({ data, setData, f, setF }) {
       actualizarStep(row, D_TituloStep.VERIFICADO)
       setToast(`Título ${row.tituloSerie}-${row.tituloNumero} verificado (simulado).`)
     } else {
-      actualizarStep(row, D_TituloStep.APROBADO, {
-        tituloAnaliticoID: String(990000 + row.tituloNumero),
-        tituloAnaliticoSerie: `A-${row.tituloSerie}-${row.tituloNumero}`,
-        tituloAnaliticoCod: '4',
-        tituloAnaliticoDesc: 'LEGALIZADO',
-      })
+      actualizarStep(row, D_TituloStep.APROBADO, datosLegalizacion(row))
       setToast(`Título ${row.tituloSerie}-${row.tituloNumero} aprobado (simulado).`)
     }
+  }
+
+  // Lo que devuelve Nación al legalizar (simulado)
+  const datosLegalizacion = (row) => ({
+    tituloAnaliticoID: String(990000 + row.tituloNumero),
+    tituloAnaliticoSerie: `A-${row.tituloSerie}-${row.tituloNumero}`,
+    tituloAnaliticoCod: '4',
+    tituloAnaliticoDesc: 'LEGALIZADO',
+  })
+
+  // Envío a legalizar en lote: el mismo paso VERIFICADO -> APROBADO de HAprobarTitulo, aplicado a cada título marcado
+  const onLegalizarSeleccionados = () => {
+    const n = seleccionados.length
+    if (n === 0) return
+    if (!window.confirm(`¿Confirma que desea enviar a legalizar ${n === 1 ? 'el título seleccionado' : `los ${n} títulos seleccionados`}?`)) return
+    const claves = new Set(seleccionados.map(claveTitulo))
+    const ahora = new Date()
+    setData((all) =>
+      all.map((r) =>
+        claves.has(claveTitulo(r)) && puedeLegalizar(r)
+          ? {
+              ...r,
+              tituloStep: D_TituloStep.APROBADO,
+              tituloFirmaFecha: ahora,
+              tituloUltimoApeNom: OPERADOR_ACTUAL,
+              aprobadoPor: OPERADOR_ACTUAL,
+              aprobadoFecha: ahora,
+              tituloUrgente: false, // al legalizar deja de ser urgente
+              ...datosLegalizacion(r),
+            }
+          : r,
+      ),
+    )
+    setSeleccion(new Set())
+    setToast(n === 1 ? '1 título enviado a legalizar (simulado).' : `${n} títulos enviados a legalizar (simulado).`)
   }
 
   const onRechazar = (row) => {
@@ -283,13 +411,16 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               <button
                 type="button"
                 className="btn-pill"
-                onClick={() => info('Anular título', 'Aquí se abre HAnularTitulo. No implementado en el prototipo.')}
+                onClick={() => setModal({ tipo: 'anular', row: null })}
               >
                 <IconBan /> Anular título
               </button>
               <button type="button" className="btn-pill" onClick={() => exportarCsv(rows)}>
                 <IconDownload /> Descargar Excel
               </button>
+              <a className="btn-pill" href="#/estadisticas-escuelas">
+                <IconChart /> Estadísticas por escuela
+              </a>
               <a className="btn-pill btn-primary" href="#/estadisticas">
                 <IconChart /> Estadísticas por usuario
               </a>
@@ -362,16 +493,34 @@ export default function HWWTitulos({ data, setData, f, setF }) {
             <input className="campo" maxLength={30} value={f.escuelaNombreCorto} onChange={(e) => set('escuelaNombreCorto')(e.target.value)} />
           </label>
           <label className="field">
-            Fecha envío desde
+            Filtrar por fecha de
+            <select className="campo" value={f.tipoFecha} onChange={(e) => set('tipoFecha')(e.target.value)}>
+              {TIPOS_FECHA.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Desde
             <input type="date" className="campo" value={f.fechaDesde} onChange={(e) => set('fechaDesde')(e.target.value)} />
           </label>
           <label className="field">
-            Fecha envío hasta
+            Hasta
             <input type="date" className="campo" value={f.fechaHasta} onChange={(e) => set('fechaHasta')(e.target.value)} />
           </label>
           <label className="field">
             DNI
             <input className="campo" inputMode="numeric" maxLength={8} value={f.aluDocNro} onChange={(e) => set('aluDocNro')(e.target.value.replace(/\D/g, ''))} />
+          </label>
+          <label className="field">
+            Urgentes
+            <select className="campo" value={f.urgente} onChange={(e) => set('urgente')(e.target.value)}>
+              <option value="">Todos</option>
+              <option value="S">Sí</option>
+              <option value="N">No</option>
+            </select>
           </label>
           <label className="field">
             Tiene adjuntos
@@ -381,7 +530,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               <option value="N">No</option>
             </select>
           </label>
-          <label className="field span-3">
+          <label className="field span-2">
             Apellido / nombre
             <input className="campo" maxLength={50} value={f.aluApeNom} onChange={(e) => set('aluApeNom')(e.target.value.toUpperCase())} />
           </label>
@@ -389,7 +538,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
             Director
             <input className="campo" maxLength={20} value={f.director} onChange={(e) => set('director')(e.target.value)} />
           </label>
-          <label className="field span-3">
+          <label className="field span-2">
             Último operador
             <input className="campo" maxLength={60} value={f.operCod} onChange={(e) => set('operCod')(e.target.value)} />
           </label>
@@ -401,6 +550,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
             onClick={() => {
               setF({ ...INITIAL_FILTERS, etapaBuscar: 0 })
               setCurrentPage(1)
+              setSeleccion(new Set())
             }}
           >
             Limpiar filtros
@@ -408,13 +558,62 @@ export default function HWWTitulos({ data, setData, f, setF }) {
         </div>
       </section>
 
+      {/* ---------- Envío a legalizar en lote ---------- */}
+      {legalizables.length > 0 && (
+        <div className={`bulk-bar ${seleccionados.length ? 'activa' : ''}`}>
+          <span>
+            {seleccionados.length === 0
+              ? 'Marcá los títulos verificados que quieras enviar a legalizar.'
+              : `${seleccionados.length} ${seleccionados.length === 1 ? 'título seleccionado' : 'títulos seleccionados'}`}
+          </span>
+          <div className="bulk-btns">
+            {seleccionados.length < legalizables.length && (
+              <button type="button" className="btn-link" onClick={() => setSeleccion(new Set(legalizables.map(claveTitulo)))}>
+                Seleccionar los {legalizables.length} verificados del filtro
+              </button>
+            )}
+            {seleccionados.length > 0 && (
+              <button type="button" className="btn-link" onClick={() => setSeleccion(new Set())}>
+                Quitar selección
+              </button>
+            )}
+            <button type="button" className="btn-pill btn-primary" disabled={seleccionados.length === 0} onClick={onLegalizarSeleccionados}>
+              <IconCheck /> Enviar a legalizar{seleccionados.length ? ` (${seleccionados.length})` : ''}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ---------- Grilla ---------- */}
       <div className="table-wrap">
         <table className="grid">
           <thead>
             <tr>
+              <th className="col-sel">
+                <input
+                  type="checkbox"
+                  aria-label="Seleccionar los verificados de esta página"
+                  title="Seleccionar los verificados de esta página"
+                  disabled={legalizablesPagina.length === 0}
+                  checked={paginaCompleta}
+                  ref={(el) => el && (el.indeterminate = paginaParcial)}
+                  onChange={toggleSeleccionPagina}
+                />
+              </th>
               <th>N.º</th>
-              <th>Fecha envío</th>
+              <th
+                className="sortable sorted"
+                onClick={() => {
+                  setOrdenFecha((o) => -o)
+                  setCurrentPage(1)
+                }}
+                title={ordenFecha < 0 ? 'Más reciente primero (clic para invertir)' : 'Más antiguo primero (clic para invertir)'}
+              >
+                Fecha envío
+                <span className="sort">
+                  <IconSort dir={ordenFecha} />
+                </span>
+              </th>
               <th>Estudiante</th>
               <th>Escuela</th>
               <th>Director</th>
@@ -429,7 +628,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
           <tbody>
             {pageRows.length === 0 && (
               <tr>
-                <td colSpan={9} className="empty">
+                <td colSpan={10} className="empty">
                   No hay títulos que coincidan con los filtros.
                 </td>
               </tr>
@@ -438,7 +637,17 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               const ld = cargarFila(r)
               const id = `${r.tituloSerie}-${r.tituloNumero}`
               return (
-                <tr key={`${id}-${r.escuelaCue}-${r.tituloAluID}`}>
+                <tr key={`${id}-${r.escuelaCue}-${r.tituloAluID}`} className={seleccion.has(id) && puedeLegalizar(r) ? 'seleccionada' : ''}>
+                  <td className="col-sel">
+                    {puedeLegalizar(r) && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Seleccionar el título ${id} para legalizar`}
+                        checked={seleccion.has(id)}
+                        onChange={() => toggleSeleccion(r)}
+                      />
+                    )}
+                  </td>
                   <td className="nowrap">
                     <div>{r.tituloNumero}</div>
                     <div className="muted">Serie {r.tituloSerie}</div>
@@ -469,8 +678,12 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                   <td style={{ minWidth: 120 }}>
                     <div className="badges">
                       <span className={`badge badge-${ld.tono}`}>{ld.estado}</span>
+                      {esUrgente(r) && <span className="badge badge-urgente">Urgente</span>}
                       {r.tituloRechazo && r.tituloStep === D_TituloStep.RECHAZADO && (
                         <span className="badge badge-purple">{r.tituloRechazo}</span>
+                      )}
+                      {r.tituloAnulacion && r.tituloStep === D_TituloStep.ANULADO && (
+                        <span className="badge badge-purple">{r.tituloAnulacion}</span>
                       )}
                     </div>
                     <div className="muted">{PROCESO_DESC[r.tituloStep]}</div>
@@ -490,14 +703,21 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                       >
                         <IconEye />
                       </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="Editar título"
-                        onClick={() => setModal({ tipo: 'editar', row: r })}
-                      >
-                        <IconEdit />
-                      </button>
+                      {enTramite(r) && (
+                        <button
+                          type="button"
+                          className={`icon-btn ${r.tituloUrgente ? 'urgente' : ''}`}
+                          title={
+                            r.tituloUrgente
+                              ? 'Quitar la marca de urgente'
+                              : `Marcar como urgente (${urgentesDeEscuela(data, r)} de ${MAX_URGENTES_POR_ESCUELA} en la escuela)`
+                          }
+                          aria-pressed={!!r.tituloUrgente}
+                          onClick={() => onUrgente(r)}
+                        >
+                          <IconFlag filled={!!r.tituloUrgente} />
+                        </button>
+                      )}
                       <button type="button" className="icon-btn" title="Historial de firmas" onClick={() => setModal({ tipo: 'historial', row: r })}>
                         <IconHistory />
                       </button>
@@ -520,6 +740,11 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                       {ld.rechazar && (
                         <button type="button" className="icon-btn ko" title="Rechazar el título" onClick={() => onRechazar(r)}>
                           <IconX />
+                        </button>
+                      )}
+                      {ld.anular && (
+                        <button type="button" className="icon-btn ko" title="Anular el título" onClick={() => setModal({ tipo: 'anular', row: r })}>
+                          <IconBan />
                         </button>
                       )}
                     </div>
@@ -559,17 +784,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
 
       {modal?.tipo === 'chequeo' && <ChequeoTitulo row={modal.row} onClose={() => setModal(null)} />}
 
-      {modal?.tipo === 'editar' && (
-        <EditarTitulo
-          row={modal.row}
-          onClose={() => setModal(null)}
-          onGuardar={(cambios) => {
-            setData((all) => all.map((x) => (x === modal.row ? { ...x, ...cambios } : x)))
-            setModal(null)
-            setToast(`Título ${modal.row.tituloSerie}-${modal.row.tituloNumero} modificado (simulado).`)
-          }}
-        />
-      )}
+      {modal?.tipo === 'anular' && <AnularTitulo data={data} row={modal.row} onClose={() => setModal(null)} onAnular={onAnular} />}
 
       {modal?.tipo === 'detalle' && (
         <DetalleTitulo

@@ -2,8 +2,8 @@
 // nodo sobre la línea, paso en mayúsculas, fecha y hora en una etiqueta, firmante en cursiva y detalle.
 import { historialDe } from '../data/mockTitulos.js'
 
-const TONO = { CREADO: 'gray', FIRMADO: 'amber', VERIFICADO: 'green', APROBADO: 'blue', RECHAZADO: 'red' }
-const ROTULO = { CREADO: 'Creado', FIRMADO: 'Firmado', VERIFICADO: 'Verificado', APROBADO: 'Legalizado', RECHAZADO: 'Rechazado' }
+const TONO = { CREADO: 'gray', FIRMADO: 'amber', VERIFICADO: 'green', APROBADO: 'blue', RECHAZADO: 'red', ANULADO: 'gray' }
+const ROTULO = { CREADO: 'Creado', FIRMADO: 'Firmado', VERIFICADO: 'Verificado', APROBADO: 'Legalizado', RECHAZADO: 'Rechazado', ANULADO: 'Anulado' }
 
 const fmt = (d) =>
   `${d.toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })} · ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })} h`

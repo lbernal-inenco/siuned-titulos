@@ -57,6 +57,14 @@ export default function DetalleTitulo({ row: r, ld, proceso, onClose }) {
             <dd>{conFecha(r.rechazadoPor, r.rechazadoFecha)}</dd>
           </>
         )}
+        {r.anuladoPor && (
+          <>
+            <dt>Anulado por</dt>
+            <dd>{conFecha(r.anuladoPor, r.anuladoFecha)}</dd>
+            <dt>Motivo anulación</dt>
+            <dd>{r.tituloAnulacion || '—'}</dd>
+          </>
+        )}
       </dl>
 
       <h3 className="trn-seccion">Último movimiento</h3>

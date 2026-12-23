@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ES_DIRECTOR, eventosDe } from '../data/mockTitulos.js'
 import { IconArrowLeft, IconDownload, IconSort } from '../components/Icons.jsx'
+import EstadisticasTabs from '../components/EstadisticasTabs.jsx'
 
 // Colores alineados con los estados de la grilla; validados con el script de la skill dataviz
 // (separación CVD en la franja 6–8, por eso cada valor también va como número en su columna).
@@ -11,6 +12,7 @@ const ACCIONES = [
   { key: 'VERIFICADO', label: 'Verificados', color: '#16a34a' },
   { key: 'APROBADO', label: 'Legalizados', color: '#2563eb' },
   { key: 'RECHAZADO', label: 'Rechazados', color: '#dc2626' },
+  { key: 'ANULADO', label: 'Anulados', color: '#6b7280' },
 ]
 
 function fmtDate(d) {
@@ -31,6 +33,7 @@ const SORTERS = {
   VERIFICADO: (u) => u.VERIFICADO,
   APROBADO: (u) => u.APROBADO,
   RECHAZADO: (u) => u.RECHAZADO,
+  ANULADO: (u) => u.ANULADO,
   total: (u) => u.total,
   ultimo: (u) => u.ultimo.getTime(),
 }
@@ -71,7 +74,7 @@ export default function EstadisticasUsuarios({ data }) {
   const porUsuario = useMemo(() => {
     const m = new Map()
     for (const e of eventos) {
-      if (!m.has(e.operador)) m.set(e.operador, { usuario: e.operador, rol: e.rol, FIRMADO: 0, VERIFICADO: 0, APROBADO: 0, RECHAZADO: 0, total: 0, ultimo: e.fecha })
+      if (!m.has(e.operador)) m.set(e.operador, { usuario: e.operador, rol: e.rol, FIRMADO: 0, VERIFICADO: 0, APROBADO: 0, RECHAZADO: 0, ANULADO: 0, total: 0, ultimo: e.fecha })
       const u = m.get(e.operador)
       u[e.accion]++
       u.total++
@@ -82,7 +85,7 @@ export default function EstadisticasUsuarios({ data }) {
   }, [eventos, sort])
 
   const totales = useMemo(() => {
-    const t = { FIRMADO: 0, VERIFICADO: 0, APROBADO: 0, RECHAZADO: 0 }
+    const t = { FIRMADO: 0, VERIFICADO: 0, APROBADO: 0, RECHAZADO: 0, ANULADO: 0 }
     eventos.forEach((e) => t[e.accion]++)
     return t
   }, [eventos])
@@ -103,6 +106,8 @@ export default function EstadisticasUsuarios({ data }) {
 
   return (
     <>
+      <EstadisticasTabs activa="usuarios" />
+
       <section className="card">
         <div className="card-head">
           <div>
@@ -127,7 +132,7 @@ export default function EstadisticasUsuarios({ data }) {
             <div className="stat-num">{porUsuario.length}</div>
           </div>
           {ACCIONES.map((a, i) => (
-            <div key={a.key} className={`stat stat-static stat-${['amber', 'green', 'blue', 'red'][i]}`}>
+            <div key={a.key} className={`stat stat-static stat-${['amber', 'green', 'blue', 'red', 'gray'][i]}`}>
               <div className="stat-label">{a.label}</div>
               <div className="stat-num">{totales[a.key]}</div>
             </div>
@@ -205,7 +210,7 @@ export default function EstadisticasUsuarios({ data }) {
           <tbody>
             {porUsuario.length === 0 && (
               <tr>
-                <td colSpan={9} className="empty">
+                <td colSpan={10} className="empty">
                   No hay movimientos para los filtros aplicados.
                 </td>
               </tr>

@@ -2,12 +2,21 @@ import { useEffect, useState } from 'react'
 import Layout from './components/Layout.jsx'
 import HWWTitulos, { INITIAL_FILTERS } from './pages/HWWTitulos.jsx'
 import EstadisticasUsuarios from './pages/EstadisticasUsuarios.jsx'
+import EstadisticasEscuelas from './pages/EstadisticasEscuelas.jsx'
 import { TITULOS } from './data/mockTitulos.js'
 
-// Ruteo por hash (#/estadisticas) para que funcione servido desde cualquier subdirectorio.
+// Ruteo por hash (#/estadisticas, #/estadisticas-escuelas) para que funcione servido desde cualquier subdirectorio.
 // Los datos y los filtros viven acá para que no se pierdan al ir y volver entre pantallas,
 // y para que las estadísticas reflejen lo que se verifica o rechaza en la grilla.
-const leerRuta = () => (window.location.hash.replace(/^#\/?/, '') === 'estadisticas' ? 'estadisticas' : 'titulos')
+const RUTAS = {
+  titulos: 'Trabajar con Títulos',
+  estadisticas: 'Estadísticas por usuario',
+  'estadisticas-escuelas': 'Estadísticas por escuela',
+}
+const leerRuta = () => {
+  const r = window.location.hash.replace(/^#\/?/, '')
+  return r in RUTAS ? r : 'titulos'
+}
 
 export default function App() {
   const [ruta, setRuta] = useState(leerRuta)
@@ -24,17 +33,15 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    document.title = `${ruta === 'estadisticas' ? 'Estadísticas por usuario' : 'Trabajar con Títulos'} · SIUnEd`
+    document.title = `${RUTAS[ruta]} · SIUnEd`
   }, [ruta])
 
   const user = 'USUARIO (DEMO) PROTOTIPO'
-  return ruta === 'estadisticas' ? (
-    <Layout title="Estadísticas por usuario" user={user}>
-      <EstadisticasUsuarios data={data} />
-    </Layout>
-  ) : (
-    <Layout title="Trabajar con Títulos" user={user}>
-      <HWWTitulos data={data} setData={setData} f={filtros} setF={setFiltros} />
+  return (
+    <Layout title={RUTAS[ruta]} user={user}>
+      {ruta === 'estadisticas' && <EstadisticasUsuarios data={data} />}
+      {ruta === 'estadisticas-escuelas' && <EstadisticasEscuelas data={data} />}
+      {ruta === 'titulos' && <HWWTitulos data={data} setData={setData} f={filtros} setF={setFiltros} />}
     </Layout>
   )
 }

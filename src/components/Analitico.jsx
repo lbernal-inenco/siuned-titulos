@@ -1,7 +1,8 @@
 // Analítico genérico (mock de HImprimirAnalitico). Reproduce el formato del certificado analítico real:
 // encabezado institucional, párrafo de certificación, una tabla por año, promedio, normas, egreso y firma.
 // Todos los datos son inventados a partir de la fila del mock y la hoja lleva una marca de "sin validez".
-import { useEffect } from 'react'
+// Modo parcial: la misma hoja sin el renglón de PROMEDIO GENERAL, para imprimir un analítico parcial.
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { analiticoDe, notaEnLetras, promedioEnLetras } from '../data/mockTitulos.js'
 import { IconPrinter, IconX } from './Icons.jsx'
@@ -11,6 +12,7 @@ const F = ({ v }) => (v === '' || v == null || v === 0 ? <span className="doc-fa
 
 export default function Analitico({ row, onClose }) {
   const a = analiticoDe(row)
+  const [parcial, setParcial] = useState(false)
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -26,9 +28,17 @@ export default function Analitico({ row, onClose }) {
     <div className="doc-overlay" onClick={onClose}>
       <div className="doc-toolbar" onClick={(e) => e.stopPropagation()}>
         <span>
-          Analítico · Título {row.tituloSerie}-{row.tituloNumero}
+          Analítico {parcial ? 'parcial' : ''} · Título {row.tituloSerie}-{row.tituloNumero}
         </span>
         <div className="doc-toolbar-btns">
+          <div className="doc-modo" role="group" aria-label="Tipo de analítico">
+            <button type="button" className={parcial ? '' : 'activo'} aria-pressed={!parcial} onClick={() => setParcial(false)}>
+              Completo
+            </button>
+            <button type="button" className={parcial ? 'activo' : ''} aria-pressed={parcial} onClick={() => setParcial(true)} title="Sin el promedio general">
+              Parcial
+            </button>
+          </div>
           <button type="button" className="btn-pill" onClick={() => window.print()}>
             <IconPrinter /> Imprimir
           </button>
@@ -93,7 +103,7 @@ export default function Analitico({ row, onClose }) {
         ))}
 
         <div className="doc-pie">
-          <p>PROMEDIO GENERAL: {promedioEnLetras(a.promedio)}</p>
+          {!parcial && <p>PROMEDIO GENERAL: {promedioEnLetras(a.promedio)}</p>}
           <p>Observaciones: —</p>
           <p className="doc-gap">
             El/la alumno/a {a.alumno} con tipo de documento DNI N° {a.documento} obtuvo el Título de <F v={a.titulo} />, que se corresponde con Educación

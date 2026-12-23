@@ -6,8 +6,18 @@ export const D_TituloStep = {
   VERIFICADO: 3,
   APROBADO: 4,
   RECHAZADO: 5,
+  // ANULADO es un valor NUEVO propuesto: no existe en el dominio de la KB. Hoy PAnularTitulo deja el título
+  // en RECHAZADO con TituloAnaliticoCod = '10', y por eso los anulados no se distinguen de los rechazados.
+  ANULADO: 6,
   CREADO: 9,
 }
+
+// Urgentes: máximo por escuela (CUE + anexo). Solo cuentan los títulos en trámite (firmados o verificados).
+export const MAX_URGENTES_POR_ESCUELA = 5
+export const enTramite = (row) => row.tituloStep === D_TituloStep.FIRMADO || row.tituloStep === D_TituloStep.VERIFICADO
+export const esUrgente = (row) => !!row.tituloUrgente && enTramite(row)
+export const urgentesDeEscuela = (rows, row) =>
+  rows.filter((x) => x.escuelaCue === row.escuelaCue && x.escuelaAnexo === row.escuelaAnexo && esUrgente(x)).length
 
 const ESCUELAS = [
   { cue: '5809001', anexo: '00', nombre: 'ESCUELA DEMO 1' },
@@ -36,6 +46,9 @@ const DIRECTORES = ['FERNANDEZ LAURA', 'BENITEZ CARLOS', 'NUÑEZ MARIA EUGENIA',
 const OPERADORES = ['OPERADOR DEMO UNO', 'OPERADOR DEMO DOS', 'OPERADOR DEMO TRES', 'USUARIO PRUEBA (PROD)']
 const DOC_DESCRIPCIONES = ['DNI', 'Analítico', 'Partida de nacimiento', 'Constancia de egreso', 'Acta de examen']
 const MOTIVOS = ['Falta firma del director', 'Datos del DNI no coinciden', 'Analítico incompleto']
+const MOTIVOS_ANULACION = ['Error en las calificaciones', 'Error en los datos del alumno', 'Emitido por duplicado']
+// Urgentes de ejemplo por escuela (CUE → cantidad). La 5809002 llega al máximo para probar el límite.
+const URGENTES_DEMO = { 5809001: 2, 5809002: 5, 5809003: 1, 5809004: 0, 5809005: 3, 5809006: 1, 5809007: 2 }
 
 // Pocos títulos con datos faltantes, uno por tipo, para probar el chequeo para Nación (índice de generación → faltante)
 const FALTANTES_DEMO = {
@@ -113,6 +126,8 @@ function build() {
     const aprobadoPor = pick(ra, OPERADORES)
     const rechazadoPor = pick(ra, OPERADORES)
     const rechazoTrasVerificar = ra() < 0.5
+    const anuladoPor = pick(ra, OPERADORES)
+    const motivoAnulacion = pick(ra, MOTIVOS_ANULACION)
 
     // Para Legalizados (APROBADO), el analítico tiene datos y un código de estado.
     let analitico = { id: '', serie: '', cod: '', desc: '', url: '' }
@@ -127,6 +142,9 @@ function build() {
         url: cod === '4' ? `https://ejemplo.invalid/analitico/${900000 + i}` : '',
       }
     }
+    // Los legalizados que después se anularon (código 10) pasan al estado nuevo ANULADO
+    if (analitico.cod === '10') step = D_TituloStep.ANULADO
+    const legalizado = step === D_TituloStep.APROBADO || step === D_TituloStep.ANULADO
 
     rows.push({
       tituloSerie: serie,
@@ -146,9 +164,12 @@ function build() {
       // fecha y operador del último movimiento se recalculan abajo a partir de eventosDe().
       tituloFirmaFecha: (r(), fechaMov),
       tituloUltimoApeNom: (r() < 0.3 ? null : pick(r, OPERADORES), ''),
-      verificadoPor: step === D_TituloStep.VERIFICADO || step === D_TituloStep.APROBADO || (step === D_TituloStep.RECHAZADO && rechazoTrasVerificar) ? verificadoPor : '',
-      aprobadoPor: step === D_TituloStep.APROBADO ? aprobadoPor : '',
+      verificadoPor: step === D_TituloStep.VERIFICADO || legalizado || (step === D_TituloStep.RECHAZADO && rechazoTrasVerificar) ? verificadoPor : '',
+      aprobadoPor: legalizado ? aprobadoPor : '',
       rechazadoPor: step === D_TituloStep.RECHAZADO ? rechazadoPor : '',
+      anuladoPor: step === D_TituloStep.ANULADO ? anuladoPor : '',
+      tituloAnulacion: step === D_TituloStep.ANULADO ? motivoAnulacion : '',
+      tituloUrgente: false,
       tituloAnaliticoTieneJson: r() < 0.3,
       tituloAnaliticoID: analitico.id,
       tituloAnaliticoSerie: analitico.serie,
@@ -182,6 +203,15 @@ function build() {
     row.tituloUltimoApeNom = ultimo.operador
     row.tituloFirmaFecha = ultimo.fecha
   })
+  // Urgentes de ejemplo: los primeros títulos en trámite de cada escuela, hasta la cantidad de URGENTES_DEMO
+  const marcados = {}
+  rows.forEach((row) => {
+    const n = marcados[row.escuelaCue] || 0
+    if (enTramite(row) && n < (URGENTES_DEMO[row.escuelaCue] || 0)) {
+      row.tituloUrgente = true
+      marcados[row.escuelaCue] = n + 1
+    }
+  })
   // Rules: Order(TituloFechaPrim)
   return rows.sort((a, b) => a.tituloFechaPrim - b.tituloFechaPrim)
 }
@@ -205,6 +235,7 @@ export function eventosDe(row) {
   if (row.verificadoPor) ev.push({ accion: 'VERIFICADO', operador: row.verificadoPor, fecha: row.verificadoFecha || sig(4 + (row.tituloNumero % 9)) })
   if (row.aprobadoPor) ev.push({ accion: 'APROBADO', operador: row.aprobadoPor, fecha: row.aprobadoFecha || sig(3 + (row.tituloAluID % 11)) })
   if (row.rechazadoPor) ev.push({ accion: 'RECHAZADO', operador: row.rechazadoPor, fecha: row.rechazadoFecha || sig(2 + (row.tituloAluID % 7)) })
+  if (row.anuladoPor) ev.push({ accion: 'ANULADO', operador: row.anuladoPor, fecha: row.anuladoFecha || sig(15 + (row.tituloAluID % 20)) })
   return ev.map(conHora)
 }
 
@@ -218,6 +249,7 @@ export function historialDe(row) {
     VERIFICADO: 'La Dirección de Títulos verificó los datos del título y del analítico.',
     APROBADO: 'Título legalizado y enviado a Nación.',
     RECHAZADO: row.tituloRechazo ? `Motivo: ${row.tituloRechazo}` : 'Título rechazado.',
+    ANULADO: `Título anulado en Nación.${row.tituloAnulacion ? ` Motivo: ${row.tituloAnulacion}` : ''}`,
   }
   return [
     { paso: 'CREADO', operador: 'SISTEMA', cargo: 'Proceso automático', fecha: creado, detalle: 'Título generado a partir del egreso del alumno.' },

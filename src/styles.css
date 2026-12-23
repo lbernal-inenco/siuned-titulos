@@ -62,7 +62,7 @@ a.btn-pill { text-decoration: none; }
 .periodos + .stats { margin-top: 10px; }
 
 /* Indicadores por estado */
-.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+.stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
 .stat { text-align: left; border: 1px solid; border-radius: 8px; padding: 12px 16px; cursor: pointer; background: #fff; transition: box-shadow 0.15s, transform 0.15s; }
 .stat:hover { box-shadow: 0 2px 8px rgba(21, 28, 39, 0.08); }
 .stat.active { box-shadow: 0 0 0 2px currentColor inset; }
@@ -75,6 +75,7 @@ a.btn-pill { text-decoration: none; }
 .stat-green { border-color: #86efac; background: #f0fdf4; color: #14532d; }
 .stat-blue { border-color: #93c5fd; background: #eff6ff; color: #1e3a8a; }
 .stat-red { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+.stat-gray { border-color: #d1d5db; background: #f3f4f6; color: #374151; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--outline); }
 .chip { border-radius: 9999px; background: var(--surface-low); padding: 2px 10px; font-size: 12px; color: var(--on-surface-variant); }
@@ -266,3 +267,32 @@ li.ko .chq-icono { background: #fee2e2; color: #b91c1c; }
 .chq-origen-siuned { background: #fee2e2; color: #991b1b; }
 
 .doc-falta { color: #b91c1c; font-style: italic; }
+
+/* ---------- Cambios de la reunión (urgentes, anulados, analítico parcial) ---------- */
+.badge-urgente { background: #ffedd5; color: #c2410c; }
+.badge-anulado { background: #e5e7eb; color: #374151; }
+.icon-btn.urgente { color: #c2410c; }
+.btn-danger { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #991b1b; }
+.btn-danger:disabled { background: #fff; color: #a3a4b3; }
+.form-error { margin: 12px 0 0; color: #b91c1c; font-size: 13px; font-weight: 600; }
+.filters-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.doc-modo { display: inline-flex; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 9999px; overflow: hidden; }
+.doc-modo button { border: 0; background: transparent; color: #fff; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.doc-modo button.activo { background: #fff; color: var(--primary); }
+
+/* Envío a legalizar en lote */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--outline); border-radius: 8px; background: #fff; font-size: 14px; color: var(--on-surface-variant); }
+.bulk-bar.activa { border-color: var(--secondary); background: #f3f9ee; color: var(--on-surface); font-weight: 600; }
+.bulk-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.grid .col-sel { width: 36px; padding-right: 0; text-align: center; }
+.grid .col-sel input { width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); vertical-align: middle; }
+.grid .col-sel input:disabled { cursor: default; }
+.grid tbody tr.seleccionada { background: #f3f9ee; }
+
+/* Pestañas de estadísticas (por usuario / por escuela) */
+.tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--outline); }
+.tab { padding: 8px 16px; margin-bottom: -1px; border: 1px solid transparent; border-radius: 8px 8px 0 0; font-size: 14px; font-weight: 600; color: var(--on-surface-variant); text-decoration: none; }
+.tab:hover { color: var(--on-surface); background: var(--surface-low); }
+.tab.active { color: var(--primary); background: #fff; border-color: var(--outline); border-bottom-color: #fff; }
+.grid tfoot td { padding: 8px 10px; border-top: 2px solid var(--outline); background: var(--surface-low); }
