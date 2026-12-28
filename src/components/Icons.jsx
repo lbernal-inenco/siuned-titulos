@@ -69,6 +69,19 @@ export const IconX = () => (
   </svg>
 )
 
+export const IconSend = () => (
+  <svg {...base}>
+    <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+  </svg>
+)
+
+export const IconUsers = () => (
+  <svg {...base}>
+    <circle cx="9" cy="8" r="4" />
+    <path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" />
+  </svg>
+)
+
 export const IconFlag = ({ filled = false }) => (
   <svg {...base} fill={filled ? 'currentColor' : 'none'}>
     <path d="M4 22V4M4 4h13l-2 4 2 4H4" />

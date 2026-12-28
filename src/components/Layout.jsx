@@ -2,7 +2,7 @@
 // barra institucional con logos + barra verde con el título de la pantalla y el usuario. Sin footer.
 import { IconLogout } from './Icons.jsx'
 
-export default function Layout({ title, user, children }) {
+export default function Layout({ title, user, onSalir, children }) {
   return (
     <>
       <header className="app-header">
@@ -21,17 +21,15 @@ export default function Layout({ title, user, children }) {
               {title}
               <span className="proto-banner">Prototipo · datos de ejemplo</span>
             </h1>
-            <div className="user-box">
-              <span className="user-name">{user}</span>
-              <button
-                type="button"
-                className="btn-logout"
-                onClick={() => window.alert('Prototipo no funcional: cerrar sesión no está implementado.')}
-              >
+            {user && <div className="user-box">
+              <span className="user-name">
+                {user.nombre} · {user.rol}
+              </span>
+              <button type="button" className="btn-logout" onClick={onSalir}>
                 <IconLogout />
                 Salir
               </button>
-            </div>
+            </div>}
           </div>
         </div>
       </header>

@@ -18,7 +18,7 @@ export default function ChequeoTitulo({ row, onClose }) {
 
       <div className={`chequeo ${n ? 'chequeo-ko' : 'chequeo-ok'}`} role="status">
         {n === 0 ? (
-          <b>El título tiene todos los datos que se envían a Nación.</b>
+          <b>El título tiene todos los datos que se envían a Nación: cumple las condiciones para “Listo para enviar”.</b>
         ) : (
           <>
             <b>

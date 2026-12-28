@@ -10,6 +10,7 @@ import { IconArrowLeft, IconDownload, IconFile, IconSort } from '../components/I
 const ESTADOS = [
   { key: 'pendientes', step: D_TituloStep.FIRMADO, label: 'Pendientes', color: '#d97706', tono: 'amber' },
   { key: 'verificados', step: D_TituloStep.VERIFICADO, label: 'Verificados', color: '#16a34a', tono: 'green' },
+  { key: 'listos', step: D_TituloStep.LISTO_ENVIAR, label: 'Listos para enviar', color: '#06b6d4', tono: 'cyan' },
   { key: 'legalizados', step: D_TituloStep.APROBADO, label: 'Legalizados', color: '#2563eb', tono: 'blue' },
   { key: 'rechazados', step: D_TituloStep.RECHAZADO, label: 'Rechazados', color: '#dc2626', tono: 'red' },
   { key: 'anulados', step: D_TituloStep.ANULADO, label: 'Anulados', color: '#6b7280', tono: 'gray' },
@@ -131,10 +132,10 @@ async function exportarPdf(filas, totales, filtros) {
     footStyles: { fillColor: [240, 243, 255], textColor: [21, 28, 39], fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [249, 249, 255] },
     columnStyles: {
-      0: { cellWidth: 62 },
+      0: { cellWidth: 48 },
       1: { halign: 'center', cellWidth: 24 },
-      ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [i, { halign: 'right' }])),
-      11: { halign: 'center' },
+      ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => [i, { halign: 'right' }])),
+      12: { halign: 'center' },
     },
     didDrawPage: () => {
       doc.setFontSize(8)
@@ -360,7 +361,7 @@ export default function EstadisticasEscuelas({ data }) {
           <tbody>
             {porEscuela.length === 0 && (
               <tr>
-                <td colSpan={12} className="empty">
+                <td colSpan={13} className="empty">
                   No hay títulos para los filtros aplicados.
                 </td>
               </tr>

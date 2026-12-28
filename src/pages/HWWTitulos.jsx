@@ -4,15 +4,18 @@
 //   - Grid1.Load: estado y acciones disponibles (Confirmar / Rechazar) según TituloStep
 // Respecto del original se quitaron los botones "Verificar" y "Update fechas" y la modificación del título.
 // Pedidos de la reunión de diciembre: estado ANULADO, urgentes (máx. 5 por escuela), filtro por tipo de fecha
-// y orden por fecha de envío ascendente o descendente.
+// y orden por fecha de envío ascendente o descendente. También el estado "Listo para enviar" (entre Verificado y
+// Legalizado), la descarga de título y analítico al legalizar y la restricción por escuelas asignadas.
 // No hay backend: todo opera sobre datos mock en memoria.
 import { useEffect, useMemo, useState } from 'react'
-import { D_TituloStep, MAX_URGENTES_POR_ESCUELA, enTramite, esUrgente, urgentesDeEscuela } from '../data/mockTitulos.js'
+import { D_TituloStep, MAX_URGENTES_POR_ESCUELA, chequearTitulo, enTramite, esUrgente, urgentesDeEscuela } from '../data/mockTitulos.js'
+import { descargarTituloYAnalitico } from '../data/documentosPdf.js'
 import ChequeoTitulo from '../components/ChequeoTitulo.jsx'
 import Analitico from '../components/Analitico.jsx'
 import AnularTitulo from '../components/AnularTitulo.jsx'
 import HistorialTitulo from '../components/HistorialTitulo.jsx'
 import DetalleTitulo from '../components/DetalleTitulo.jsx'
+import EnviarNacion from '../components/EnviarNacion.jsx'
 import Modal from '../components/Modal.jsx'
 import {
   IconBan,
@@ -21,6 +24,8 @@ import {
   IconDownload,
   IconEye,
   IconFlag,
+  IconSend,
+  IconUsers,
   IconSort,
   IconFile,
   IconHistory,
@@ -34,6 +39,7 @@ const ETAPAS = [
   { value: 0, label: 'Todos' },
   { value: 1, label: 'Pendientes' },
   { value: 2, label: 'Verificados' },
+  { value: 6, label: 'Listos para enviar' },
   { value: 4, label: 'Legalizados' },
   { value: 3, label: 'Rechazados' },
   { value: 5, label: 'Anulados' },
@@ -45,13 +51,15 @@ const ETAPA_A_STEP = {
   3: [D_TituloStep.RECHAZADO],
   4: [D_TituloStep.APROBADO],
   5: [D_TituloStep.ANULADO],
-  0: [D_TituloStep.FIRMADO, D_TituloStep.VERIFICADO, D_TituloStep.APROBADO, D_TituloStep.RECHAZADO, D_TituloStep.ANULADO],
+  6: [D_TituloStep.LISTO_ENVIAR],
+  0: [D_TituloStep.FIRMADO, D_TituloStep.VERIFICADO, D_TituloStep.LISTO_ENVIAR, D_TituloStep.APROBADO, D_TituloStep.RECHAZADO, D_TituloStep.ANULADO],
 }
 
 // Mock de PgetProcesoDesc
 const PROCESO_DESC = {
   [D_TituloStep.FIRMADO]: 'Firmado por director',
   [D_TituloStep.VERIFICADO]: 'Verificado por Títulos',
+  [D_TituloStep.LISTO_ENVIAR]: 'Validado, listo para enviar a Nación',
   [D_TituloStep.APROBADO]: 'Legalizado por Títulos',
   [D_TituloStep.RECHAZADO]: 'Rechazado por Títulos',
   [D_TituloStep.ANULADO]: 'Anulado por Títulos',
@@ -69,8 +77,12 @@ function fechaDeTipo(r, tipo) {
 }
 
 const claveTitulo = (r) => `${r.tituloSerie}-${r.tituloNumero}`
-// Se puede enviar a legalizar lo que está verificado (el mismo caso en que Grid1.Load habilita "Aprobar el título")
-const puedeLegalizar = (r) => r.tituloStep === D_TituloStep.VERIFICADO
+// Un verificado pasa a "Listo para enviar" si el chequeo para Nación no tiene problemas; recién ahí se puede legalizar.
+// "Enviar a Nación" sobre un verificado hace los dos pasos juntos, con el mismo chequeo.
+// (En el original, Grid1.Load habilita "Aprobar el título" directamente desde VERIFICADO.)
+const puedeValidar = (r) => r.tituloStep === D_TituloStep.VERIFICADO
+const puedeLegalizar = (r) => r.tituloStep === D_TituloStep.LISTO_ENVIAR
+const esSeleccionable = (r) => puedeValidar(r) || puedeLegalizar(r)
 
 function fmtDate(d) {
   if (!d) return '—'
@@ -83,9 +95,9 @@ function isoToDate(iso, finDelDia = false) {
   return finDelDia ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d)
 }
 
-export const INITIAL_FILTERS = {
+const INITIAL_FILTERS = {
   cicloAnio: '',
-  etapaBuscar: 2, // Event Start: &EtapaBuscar = 2 cuando el operador no tiene escuelas asignadas
+  etapaBuscar: 2,
   escuelaNombreCorto: '',
   tipoFecha: 'envio',
   fechaDesde: '',
@@ -97,6 +109,9 @@ export const INITIAL_FILTERS = {
   urgente: '',
   aluApeNom: '',
 }
+
+// Event Start: arranca en Pendientes si el operador tiene escuelas asignadas y en Verificados si ve todas
+export const filtrosIniciales = (asignacion) => ({ ...INITIAL_FILTERS, etapaBuscar: !asignacion || asignacion.todas ? 2 : 1 })
 
 // Conditions del Web Panel (sin la de estado, que se aplica aparte para poder contar por estado)
 function aplicarCondiciones(rows, f) {
@@ -133,9 +148,9 @@ function aplicarCondiciones(rows, f) {
   })
 }
 
-// Grid1.Load: estado visible y acciones disponibles por fila
-function cargarFila(r) {
-  const out = { estado: '', tono: 'gray', confirmar: null, rechazar: false, anular: false, tituloLink: r.tituloAnaliticoURL || '' }
+// Grid1.Load: estado visible y acciones disponibles por fila. operable = false (directores): solo consulta
+function cargarFila(r, operable) {
+  const out = { estado: '', tono: 'gray', confirmar: null, rechazar: false, enviar: false, anular: false, descargar: false, tituloLink: r.tituloAnaliticoURL || '' }
   switch (r.tituloStep) {
     case D_TituloStep.SIN_FIRMAR:
       Object.assign(out, { estado: 'Sin firmar', tono: 'amber' })
@@ -149,18 +164,24 @@ function cargarFila(r) {
       })
       break
     case D_TituloStep.VERIFICADO:
-      // &esFirmaDigital = Si (o usuario administrador): el prototipo asume que sí
       Object.assign(out, {
         estado: 'Verificado',
         tono: 'green',
-        confirmar: { tip: 'Aprobar el título', pregunta: '¿Confirma que desea aprobar el título?' },
-        rechazar: true,
+        enviar: true,
+      })
+      break
+    case D_TituloStep.LISTO_ENVIAR:
+      // &esFirmaDigital = Si (o usuario administrador): el prototipo asume que sí
+      Object.assign(out, {
+        estado: 'Listo para enviar',
+        tono: 'cyan',
+        enviar: true,
       })
       break
     case D_TituloStep.APROBADO:
       if (r.tituloAnaliticoCod === '10') Object.assign(out, { estado: 'Anulado', tono: 'red', tituloLink: '' })
       else if (r.tituloAnaliticoCod === '11') Object.assign(out, { estado: 'Rechazado', tono: 'red', tituloLink: '' })
-      else Object.assign(out, { estado: 'Legalizado', tono: 'blue', anular: true })
+      else Object.assign(out, { estado: 'Legalizado', tono: 'blue', anular: true, descargar: true })
       break
     case D_TituloStep.ANULADO:
       Object.assign(out, { estado: 'Anulado', tono: 'anulado', tituloLink: '' })
@@ -171,6 +192,7 @@ function cargarFila(r) {
     default:
       break
   }
+  if (!operable) Object.assign(out, { confirmar: null, rechazar: false, enviar: false, anular: false })
   return out
 }
 
@@ -193,19 +215,21 @@ const STAT_CARDS = [
   { etapa: 0, label: 'Total', tono: 'neutral' },
   { etapa: 1, label: 'Pendientes', tono: 'amber' },
   { etapa: 2, label: 'Verificados', tono: 'green' },
+  { etapa: 6, label: 'Listos para enviar', tono: 'cyan' },
   { etapa: 4, label: 'Legalizados', tono: 'blue' },
   { etapa: 3, label: 'Rechazados', tono: 'red' },
   { etapa: 5, label: 'Anulados', tono: 'gray' },
 ]
 
-// data / f se reciben de App para conservarlos al navegar a Estadísticas y volver.
-export default function HWWTitulos({ data, setData, f, setF }) {
+// data / f se reciben de App para conservarlos al navegar a Estadísticas y volver. data ya viene limitada a las
+// escuelas asignadas al usuario; setData actúa sobre el conjunto completo.
+export default function HWWTitulos({ data, setData, f, setF, operador, operable, admin, sinEscuelas }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState(null)
   // Orden por fecha de envío: descendente (más reciente primero) por defecto; el original usa Order(TituloFechaPrim)
   const [ordenFecha, setOrdenFecha] = useState(-1)
-  // Títulos marcados para enviar a legalizar en lote (claves serie-número); se conserva al cambiar de página
+  // Títulos marcados para validar o enviar a legalizar en lote (claves serie-número); se conserva al cambiar de página
   const [seleccion, setSeleccion] = useState(() => new Set())
 
   // AUTO_REFRESH = VARS_CHANGE: la grilla se refresca al cambiar cualquier filtro.
@@ -225,7 +249,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   const base = useMemo(() => aplicarCondiciones(data, f), [data, f])
   const counts = useMemo(() => {
     const c = { 0: base.length }
-    for (const etapa of [1, 2, 3, 4, 5]) c[etapa] = base.filter((r) => ETAPA_A_STEP[etapa].includes(r.tituloStep)).length
+    for (const etapa of [1, 2, 3, 4, 5, 6]) c[etapa] = base.filter((r) => ETAPA_A_STEP[etapa].includes(r.tituloStep)).length
     return c
   }, [base])
 
@@ -258,12 +282,14 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   const page = Math.min(currentPage, pageCount)
   const pageRows = rows.slice((page - 1) * PAGE_ROWS, page * PAGE_ROWS)
 
-  // Selección para legalizar en lote: solo cuenta lo que sigue visible y verificado
-  const legalizables = useMemo(() => rows.filter(puedeLegalizar), [rows])
-  const seleccionados = useMemo(() => legalizables.filter((r) => seleccion.has(claveTitulo(r))), [legalizables, seleccion])
-  const legalizablesPagina = pageRows.filter(puedeLegalizar)
-  const paginaCompleta = legalizablesPagina.length > 0 && legalizablesPagina.every((r) => seleccion.has(claveTitulo(r)))
-  const paginaParcial = !paginaCompleta && legalizablesPagina.some((r) => seleccion.has(claveTitulo(r)))
+  // Selección en lote: solo cuenta lo que sigue visible y verificado (para validar) o listo para enviar (para legalizar)
+  const seleccionables = useMemo(() => (operable ? rows.filter(esSeleccionable) : []), [rows, operable])
+  const seleccionados = useMemo(() => seleccionables.filter((r) => seleccion.has(claveTitulo(r))), [seleccionables, seleccion])
+  const aValidar = seleccionados.filter(puedeValidar)
+  const aLegalizar = seleccionados.filter(puedeLegalizar)
+  const seleccionablesPagina = operable ? pageRows.filter(esSeleccionable) : []
+  const paginaCompleta = seleccionablesPagina.length > 0 && seleccionablesPagina.every((r) => seleccion.has(claveTitulo(r)))
+  const paginaParcial = !paginaCompleta && seleccionablesPagina.some((r) => seleccion.has(claveTitulo(r)))
 
   const toggleSeleccion = (r) =>
     setSeleccion((prev) => {
@@ -277,26 +303,26 @@ export default function HWWTitulos({ data, setData, f, setF }) {
   const toggleSeleccionPagina = () =>
     setSeleccion((prev) => {
       const next = new Set(prev)
-      legalizablesPagina.forEach((r) => (paginaCompleta ? next.delete(claveTitulo(r)) : next.add(claveTitulo(r))))
+      seleccionablesPagina.forEach((r) => (paginaCompleta ? next.delete(claveTitulo(r)) : next.add(claveTitulo(r))))
       return next
     })
 
   // Registra el paso con el usuario actual (alimenta también la pantalla de estadísticas)
-  const OPERADOR_ACTUAL = 'USUARIO PROTOTIPO'
   const actualizarStep = (row, step, extra = {}) => {
     const ahora = new Date()
     const actor = {
-      [D_TituloStep.VERIFICADO]: { verificadoPor: OPERADOR_ACTUAL, verificadoFecha: ahora },
-      [D_TituloStep.APROBADO]: { aprobadoPor: OPERADOR_ACTUAL, aprobadoFecha: ahora },
-      [D_TituloStep.RECHAZADO]: { rechazadoPor: OPERADOR_ACTUAL, rechazadoFecha: ahora },
-      [D_TituloStep.ANULADO]: { anuladoPor: OPERADOR_ACTUAL, anuladoFecha: ahora },
+      [D_TituloStep.VERIFICADO]: { verificadoPor: operador, verificadoFecha: ahora },
+      [D_TituloStep.LISTO_ENVIAR]: { listoPor: operador, listoFecha: ahora },
+      [D_TituloStep.APROBADO]: { aprobadoPor: operador, aprobadoFecha: ahora },
+      [D_TituloStep.RECHAZADO]: { rechazadoPor: operador, rechazadoFecha: ahora },
+      [D_TituloStep.ANULADO]: { anuladoPor: operador, anuladoFecha: ahora },
     }[step]
     // Al salir del trámite (legalizado, rechazado, anulado) el título deja de ser urgente
-    const urgente = step === D_TituloStep.FIRMADO || step === D_TituloStep.VERIFICADO ? row.tituloUrgente : false
+    const urgente = enTramite({ tituloStep: step }) ? row.tituloUrgente : false
     setData((all) =>
       all.map((r) =>
         r === row
-          ? { ...r, tituloStep: step, tituloFirmaFecha: ahora, tituloUltimoApeNom: OPERADOR_ACTUAL, tituloUrgente: urgente, ...actor, ...extra }
+          ? { ...r, tituloStep: step, tituloFirmaFecha: ahora, tituloUltimoApeNom: operador, tituloUrgente: urgente, ...actor, ...extra }
           : r,
       ),
     )
@@ -332,16 +358,34 @@ export default function HWWTitulos({ data, setData, f, setF }) {
     setToast(`Título ${row.tituloSerie}-${row.tituloNumero} anulado (simulado).`)
   }
 
-  const onConfirmar = (row, pregunta) => {
-    // HAprobarTitulo(&EscuelaCue, &EscuelaAnexo, TituloSerie, TituloNumero, Mensaje)
-    if (!window.confirm(pregunta)) return
-    if (row.tituloStep === D_TituloStep.FIRMADO) {
-      actualizarStep(row, D_TituloStep.VERIFICADO)
-      setToast(`Título ${row.tituloSerie}-${row.tituloNumero} verificado (simulado).`)
-    } else {
-      actualizarStep(row, D_TituloStep.APROBADO, datosLegalizacion(row))
-      setToast(`Título ${row.tituloSerie}-${row.tituloNumero} aprobado (simulado).`)
+  // Al legalizar se genera el título: se descargan el título y el analítico. Si la descarga falla, la legalización queda
+  // hecha y los documentos se pueden volver a bajar desde la fila.
+  const descargar = async (filas) => {
+    try {
+      await descargarTituloYAnalitico(filas)
+    } catch (e) {
+      console.error(e)
+      info('Descarga', 'No se pudieron generar los PDF. Los títulos legalizados tienen el botón "Descargar título y analítico" para reintentar.')
     }
+  }
+
+  // Pendientes: verificar. Los verificados y los listos para enviar se resuelven desde la vista del PDF (onEnviar / onRechazar)
+  const onConfirmar = (row, pregunta) => {
+    if (!window.confirm(pregunta)) return
+    actualizarStep(row, D_TituloStep.VERIFICADO)
+    setToast(`Título ${row.tituloSerie}-${row.tituloNumero} verificado (simulado).`)
+  }
+
+  // HAprobarTitulo(&EscuelaCue, &EscuelaAnexo, TituloSerie, TituloNumero, Mensaje). Un verificado registra también el
+  // paso Listo para enviar, porque el chequeo se cumple en el mismo momento.
+  const onEnviar = (row) => {
+    if (chequearTitulo(row).problemas.length > 0) return
+    const datos = datosLegalizacion(row)
+    const paso = puedeValidar(row) ? { listoPor: operador, listoFecha: new Date() } : {}
+    actualizarStep(row, D_TituloStep.APROBADO, { ...datos, ...paso })
+    setModal(null)
+    setToast(`Título ${row.tituloSerie}-${row.tituloNumero} enviado a Nación y legalizado (simulado). Se descargan el título y el analítico.`)
+    descargar([{ ...row, ...datos }])
   }
 
   // Lo que devuelve Nación al legalizar (simulado)
@@ -352,12 +396,30 @@ export default function HWWTitulos({ data, setData, f, setF }) {
     tituloAnaliticoDesc: 'LEGALIZADO',
   })
 
-  // Envío a legalizar en lote: el mismo paso VERIFICADO -> APROBADO de HAprobarTitulo, aplicado a cada título marcado
+  // Validación en lote: pasan a Listo para enviar los que no tienen problemas; el resto queda Verificado y se informa
+  const onValidarSeleccionados = () => {
+    const chequeados = aValidar.map((r) => ({ r, problemas: chequearTitulo(r).problemas }))
+    const ok = new Set(chequeados.filter((c) => c.problemas.length === 0).map((c) => claveTitulo(c.r)))
+    const conProblemas = chequeados.filter((c) => c.problemas.length > 0)
+    const ahora = new Date()
+    setData((all) =>
+      all.map((r) =>
+        ok.has(claveTitulo(r)) && puedeValidar(r)
+          ? { ...r, tituloStep: D_TituloStep.LISTO_ENVIAR, tituloFirmaFecha: ahora, tituloUltimoApeNom: operador, listoPor: operador, listoFecha: ahora }
+          : r,
+      ),
+    )
+    setSeleccion(new Set())
+    if (ok.size > 0) setToast(ok.size === 1 ? '1 título listo para enviar (simulado).' : `${ok.size} títulos listos para enviar (simulado).`)
+    if (conProblemas.length > 0) setModal({ tipo: 'validacion', ok: ok.size, conProblemas })
+  }
+
+  // Envío a legalizar en lote: el paso LISTO_ENVIAR -> APROBADO (HAprobarTitulo), aplicado a cada título marcado
   const onLegalizarSeleccionados = () => {
-    const n = seleccionados.length
+    const n = aLegalizar.length
     if (n === 0) return
-    if (!window.confirm(`¿Confirma que desea enviar a legalizar ${n === 1 ? 'el título seleccionado' : `los ${n} títulos seleccionados`}?`)) return
-    const claves = new Set(seleccionados.map(claveTitulo))
+    if (!window.confirm(`¿Confirma que desea enviar a legalizar ${n === 1 ? 'el título seleccionado' : `los ${n} títulos seleccionados`}? Se descargarán los títulos y los analíticos.`)) return
+    const claves = new Set(aLegalizar.map(claveTitulo))
     const ahora = new Date()
     setData((all) =>
       all.map((r) =>
@@ -366,8 +428,8 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               ...r,
               tituloStep: D_TituloStep.APROBADO,
               tituloFirmaFecha: ahora,
-              tituloUltimoApeNom: OPERADOR_ACTUAL,
-              aprobadoPor: OPERADOR_ACTUAL,
+              tituloUltimoApeNom: operador,
+              aprobadoPor: operador,
               aprobadoFecha: ahora,
               tituloUrgente: false, // al legalizar deja de ser urgente
               ...datosLegalizacion(r),
@@ -377,6 +439,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
     )
     setSeleccion(new Set())
     setToast(n === 1 ? '1 título enviado a legalizar (simulado).' : `${n} títulos enviados a legalizar (simulado).`)
+    descargar(aLegalizar.map((r) => ({ ...r, ...datosLegalizacion(r) })))
   }
 
   const onRechazar = (row) => {
@@ -384,6 +447,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
     const motivo = window.prompt('Motivo del rechazo', row.tituloRechazo || '')
     if (motivo === null) return
     actualizarStep(row, D_TituloStep.RECHAZADO, { tituloRechazo: motivo })
+    setModal(null)
     setToast(`Título ${row.tituloSerie}-${row.tituloNumero} rechazado (simulado).`)
   }
 
@@ -408,13 +472,16 @@ export default function HWWTitulos({ data, setData, f, setF }) {
             <div className="total-num">{rows.length}</div>
             <div className="total-label">títulos en la selección</div>
             <div className="head-actions">
-              <button
-                type="button"
-                className="btn-pill"
-                onClick={() => setModal({ tipo: 'anular', row: null })}
-              >
-                <IconBan /> Anular título
-              </button>
+              {admin && (
+                <a className="btn-pill" href="#/usuarios">
+                  <IconUsers /> Usuarios y escuelas
+                </a>
+              )}
+              {operable && (
+                <button type="button" className="btn-pill" onClick={() => setModal({ tipo: 'anular', row: null })}>
+                  <IconBan /> Anular título
+                </button>
+              )}
               <button type="button" className="btn-pill" onClick={() => exportarCsv(rows)}>
                 <IconDownload /> Descargar Excel
               </button>
@@ -430,7 +497,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
 
         <p className="periodos">
           {seriesVisibles.length === 0 ? (
-            'No hay títulos para los filtros aplicados.'
+            sinEscuelas ? 'No tenés escuelas asignadas. Pedile al administrador que te asigne al menos una.' : 'No hay títulos para los filtros aplicados.'
           ) : (
             <>
               {seriesVisibles.length === 1 ? 'Período visualizado: ' : 'Períodos visualizados: '}
@@ -558,18 +625,18 @@ export default function HWWTitulos({ data, setData, f, setF }) {
         </div>
       </section>
 
-      {/* ---------- Envío a legalizar en lote ---------- */}
-      {legalizables.length > 0 && (
+      {/* ---------- Validación y envío a legalizar en lote ---------- */}
+      {seleccionables.length > 0 && (
         <div className={`bulk-bar ${seleccionados.length ? 'activa' : ''}`}>
           <span>
             {seleccionados.length === 0
-              ? 'Marcá los títulos verificados que quieras enviar a legalizar.'
+              ? 'Marcá títulos verificados para validarlos, o listos para enviar para legalizarlos.'
               : `${seleccionados.length} ${seleccionados.length === 1 ? 'título seleccionado' : 'títulos seleccionados'}`}
           </span>
           <div className="bulk-btns">
-            {seleccionados.length < legalizables.length && (
-              <button type="button" className="btn-link" onClick={() => setSeleccion(new Set(legalizables.map(claveTitulo)))}>
-                Seleccionar los {legalizables.length} verificados del filtro
+            {seleccionados.length < seleccionables.length && (
+              <button type="button" className="btn-link" onClick={() => setSeleccion(new Set(seleccionables.map(claveTitulo)))}>
+                Seleccionar los {seleccionables.length} del filtro
               </button>
             )}
             {seleccionados.length > 0 && (
@@ -577,8 +644,11 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                 Quitar selección
               </button>
             )}
-            <button type="button" className="btn-pill btn-primary" disabled={seleccionados.length === 0} onClick={onLegalizarSeleccionados}>
-              <IconCheck /> Enviar a legalizar{seleccionados.length ? ` (${seleccionados.length})` : ''}
+            <button type="button" className="btn-pill" disabled={aValidar.length === 0} onClick={onValidarSeleccionados}>
+              <IconClipboardCheck /> Validar y pasar a Listo{aValidar.length ? ` (${aValidar.length})` : ''}
+            </button>
+            <button type="button" className="btn-pill btn-primary" disabled={aLegalizar.length === 0} onClick={onLegalizarSeleccionados}>
+              <IconSend /> Enviar a legalizar{aLegalizar.length ? ` (${aLegalizar.length})` : ''}
             </button>
           </div>
         </div>
@@ -592,9 +662,9 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               <th className="col-sel">
                 <input
                   type="checkbox"
-                  aria-label="Seleccionar los verificados de esta página"
-                  title="Seleccionar los verificados de esta página"
-                  disabled={legalizablesPagina.length === 0}
+                  aria-label="Seleccionar los verificados y listos para enviar de esta página"
+                  title="Seleccionar los verificados y listos para enviar de esta página"
+                  disabled={seleccionablesPagina.length === 0}
                   checked={paginaCompleta}
                   ref={(el) => el && (el.indeterminate = paginaParcial)}
                   onChange={toggleSeleccionPagina}
@@ -634,15 +704,15 @@ export default function HWWTitulos({ data, setData, f, setF }) {
               </tr>
             )}
             {pageRows.map((r) => {
-              const ld = cargarFila(r)
+              const ld = cargarFila(r, operable)
               const id = `${r.tituloSerie}-${r.tituloNumero}`
               return (
-                <tr key={`${id}-${r.escuelaCue}-${r.tituloAluID}`} className={seleccion.has(id) && puedeLegalizar(r) ? 'seleccionada' : ''}>
+                <tr key={`${id}-${r.escuelaCue}-${r.tituloAluID}`} className={operable && seleccion.has(id) && esSeleccionable(r) ? 'seleccionada' : ''}>
                   <td className="col-sel">
-                    {puedeLegalizar(r) && (
+                    {operable && esSeleccionable(r) && (
                       <input
                         type="checkbox"
-                        aria-label={`Seleccionar el título ${id} para legalizar`}
+                        aria-label={`Seleccionar el título ${id}`}
                         checked={seleccion.has(id)}
                         onChange={() => toggleSeleccion(r)}
                       />
@@ -703,7 +773,7 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                       >
                         <IconEye />
                       </button>
-                      {enTramite(r) && (
+                      {operable && enTramite(r) && (
                         <button
                           type="button"
                           className={`icon-btn ${r.tituloUrgente ? 'urgente' : ''}`}
@@ -732,6 +802,21 @@ export default function HWWTitulos({ data, setData, f, setF }) {
                       >
                         <IconFile />
                       </button>
+                      {ld.descargar && (
+                        <button type="button" className="icon-btn" title="Descargar título y analítico" onClick={() => descargar([r])}>
+                          <IconDownload />
+                        </button>
+                      )}
+                      {ld.enviar && (
+                        <button
+                          type="button"
+                          className="btn-pill btn-enviar"
+                          title="Ver el PDF y enviar o rechazar el título"
+                          onClick={() => setModal({ tipo: 'enviar', row: r })}
+                        >
+                          <IconSend /> Enviar a Nación
+                        </button>
+                      )}
                       {ld.confirmar && (
                         <button type="button" className="icon-btn ok" title={ld.confirmar.tip} onClick={() => onConfirmar(r, ld.confirmar.pregunta)}>
                           <IconCheck />
@@ -784,18 +869,44 @@ export default function HWWTitulos({ data, setData, f, setF }) {
 
       {modal?.tipo === 'chequeo' && <ChequeoTitulo row={modal.row} onClose={() => setModal(null)} />}
 
+      {modal?.tipo === 'enviar' && (
+        <EnviarNacion row={modal.row} onClose={() => setModal(null)} onEnviar={onEnviar} onRechazar={onRechazar} />
+      )}
+
       {modal?.tipo === 'anular' && <AnularTitulo data={data} row={modal.row} onClose={() => setModal(null)} onAnular={onAnular} />}
 
       {modal?.tipo === 'detalle' && (
         <DetalleTitulo
           row={modal.row}
-          ld={cargarFila(modal.row)}
+          ld={cargarFila(modal.row, operable)}
           proceso={PROCESO_DESC[modal.row.tituloStep]}
           onClose={() => setModal(null)}
         />
       )}
 
       {modal?.tipo === 'analitico' &&<Analitico row={modal.row} onClose={() => setModal(null)} />}
+
+      {modal?.tipo === 'validacion' && (
+        <Modal title="Resultado de la validación" onClose={() => setModal(null)}>
+          <p className="hist-resumen">
+            Pasaron a Listo para enviar: <b>{modal.ok}</b>. Siguen Verificados por tener datos con problemas: <b>{modal.conProblemas.length}</b>.
+          </p>
+          <ul className="val-lista">
+            {modal.conProblemas.map(({ r, problemas }) => (
+              <li key={claveTitulo(r)}>
+                <b>
+                  {claveTitulo(r)} · {r.tituloAluApeNom}
+                </b>
+                {problemas.map((p) => (
+                  <div key={p.label} className="falta">
+                    {p.msg}
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
 
       {modal?.tipo === 'info' && (
         <Modal title={modal.titulo} onClose={() => setModal(null)}>

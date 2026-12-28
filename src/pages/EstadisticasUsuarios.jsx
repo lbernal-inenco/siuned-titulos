@@ -10,6 +10,7 @@ import EstadisticasTabs from '../components/EstadisticasTabs.jsx'
 const ACCIONES = [
   { key: 'FIRMADO', label: 'Firmados', color: '#d97706' },
   { key: 'VERIFICADO', label: 'Verificados', color: '#16a34a' },
+  { key: 'LISTO_ENVIAR', label: 'Listos para enviar', color: '#06b6d4' },
   { key: 'APROBADO', label: 'Legalizados', color: '#2563eb' },
   { key: 'RECHAZADO', label: 'Rechazados', color: '#dc2626' },
   { key: 'ANULADO', label: 'Anulados', color: '#6b7280' },
@@ -31,6 +32,7 @@ const SORTERS = {
   rol: (u) => u.rol,
   FIRMADO: (u) => u.FIRMADO,
   VERIFICADO: (u) => u.VERIFICADO,
+  LISTO_ENVIAR: (u) => u.LISTO_ENVIAR,
   APROBADO: (u) => u.APROBADO,
   RECHAZADO: (u) => u.RECHAZADO,
   ANULADO: (u) => u.ANULADO,
@@ -74,7 +76,7 @@ export default function EstadisticasUsuarios({ data }) {
   const porUsuario = useMemo(() => {
     const m = new Map()
     for (const e of eventos) {
-      if (!m.has(e.operador)) m.set(e.operador, { usuario: e.operador, rol: e.rol, FIRMADO: 0, VERIFICADO: 0, APROBADO: 0, RECHAZADO: 0, ANULADO: 0, total: 0, ultimo: e.fecha })
+      if (!m.has(e.operador)) m.set(e.operador, { usuario: e.operador, rol: e.rol, FIRMADO: 0, VERIFICADO: 0, LISTO_ENVIAR: 0, APROBADO: 0, RECHAZADO: 0, ANULADO: 0, total: 0, ultimo: e.fecha })
       const u = m.get(e.operador)
       u[e.accion]++
       u.total++
@@ -85,7 +87,7 @@ export default function EstadisticasUsuarios({ data }) {
   }, [eventos, sort])
 
   const totales = useMemo(() => {
-    const t = { FIRMADO: 0, VERIFICADO: 0, APROBADO: 0, RECHAZADO: 0, ANULADO: 0 }
+    const t = { FIRMADO: 0, VERIFICADO: 0, LISTO_ENVIAR: 0, APROBADO: 0, RECHAZADO: 0, ANULADO: 0 }
     eventos.forEach((e) => t[e.accion]++)
     return t
   }, [eventos])
@@ -132,7 +134,7 @@ export default function EstadisticasUsuarios({ data }) {
             <div className="stat-num">{porUsuario.length}</div>
           </div>
           {ACCIONES.map((a, i) => (
-            <div key={a.key} className={`stat stat-static stat-${['amber', 'green', 'blue', 'red', 'gray'][i]}`}>
+            <div key={a.key} className={`stat stat-static stat-${['amber', 'green', 'cyan', 'blue', 'red', 'gray'][i]}`}>
               <div className="stat-label">{a.label}</div>
               <div className="stat-num">{totales[a.key]}</div>
             </div>
@@ -210,7 +212,7 @@ export default function EstadisticasUsuarios({ data }) {
           <tbody>
             {porUsuario.length === 0 && (
               <tr>
-                <td colSpan={10} className="empty">
+                <td colSpan={11} className="empty">
                   No hay movimientos para los filtros aplicados.
                 </td>
               </tr>

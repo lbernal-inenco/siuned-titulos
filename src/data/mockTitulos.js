@@ -9,17 +9,20 @@ export const D_TituloStep = {
   // ANULADO es un valor NUEVO propuesto: no existe en el dominio de la KB. Hoy PAnularTitulo deja el título
   // en RECHAZADO con TituloAnaliticoCod = '10', y por eso los anulados no se distinguen de los rechazados.
   ANULADO: 6,
+  // LISTO_ENVIAR también es NUEVO (propuesto): paso intermedio entre VERIFICADO y APROBADO. Solo se llega con el
+  // chequeo para Nación completo (chequearTitulo sin problemas), y es el único estado desde el que se legaliza.
+  LISTO_ENVIAR: 7,
   CREADO: 9,
 }
 
-// Urgentes: máximo por escuela (CUE + anexo). Solo cuentan los títulos en trámite (firmados o verificados).
+// Urgentes: máximo por escuela (CUE + anexo). Solo cuentan los títulos en trámite (firmados, verificados o listos para enviar).
 export const MAX_URGENTES_POR_ESCUELA = 5
-export const enTramite = (row) => row.tituloStep === D_TituloStep.FIRMADO || row.tituloStep === D_TituloStep.VERIFICADO
+export const enTramite = (row) => [D_TituloStep.FIRMADO, D_TituloStep.VERIFICADO, D_TituloStep.LISTO_ENVIAR].includes(row.tituloStep)
 export const esUrgente = (row) => !!row.tituloUrgente && enTramite(row)
 export const urgentesDeEscuela = (rows, row) =>
   rows.filter((x) => x.escuelaCue === row.escuelaCue && x.escuelaAnexo === row.escuelaAnexo && esUrgente(x)).length
 
-const ESCUELAS = [
+export const ESCUELAS = [
   { cue: '5809001', anexo: '00', nombre: 'ESCUELA DEMO 1' },
   { cue: '5809002', anexo: '00', nombre: 'CPEM 101' },
   { cue: '5809003', anexo: '04', nombre: 'BILINGUE DEMO' },
@@ -42,8 +45,8 @@ const ESCUELA_DATOS = {
 
 const APELLIDOS = ['GOMEZ', 'PEREZ', 'LOPEZ', 'MARTINEZ', 'SOSA', 'DIAZ', 'ROMERO', 'ALVAREZ', 'TORRES', 'RUIZ', 'MOLINA', 'SILVA', 'CASTRO', 'ORTIZ', 'ACOSTA']
 const NOMBRES = ['ANA', 'LUCIA', 'MARTIN', 'SOFIA', 'JUAN PABLO', 'CAMILA', 'TOMAS', 'VALENTINA', 'MATEO', 'JULIETA', 'BRUNO', 'MARIA LAURA', 'FRANCO', 'AGUSTINA']
-const DIRECTORES = ['FERNANDEZ LAURA', 'BENITEZ CARLOS', 'NUÑEZ MARIA EUGENIA', 'ROJAS DANIEL', 'VERA SILVINA']
-const OPERADORES = ['OPERADOR DEMO UNO', 'OPERADOR DEMO DOS', 'OPERADOR DEMO TRES', 'USUARIO PRUEBA (PROD)']
+export const DIRECTORES = ['FERNANDEZ LAURA', 'BENITEZ CARLOS', 'NUÑEZ MARIA EUGENIA', 'ROJAS DANIEL', 'VERA SILVINA']
+export const OPERADORES = ['OPERADOR DEMO UNO', 'OPERADOR DEMO DOS', 'OPERADOR DEMO TRES', 'USUARIO PRUEBA (PROD)']
 const DOC_DESCRIPCIONES = ['DNI', 'Analítico', 'Partida de nacimiento', 'Constancia de egreso', 'Acta de examen']
 const MOTIVOS = ['Falta firma del director', 'Datos del DNI no coinciden', 'Analítico incompleto']
 const MOTIVOS_ANULACION = ['Error en las calificaciones', 'Error en los datos del alumno', 'Emitido por duplicado']
@@ -198,6 +201,13 @@ function build() {
       desc: DOC_DESCRIPCIONES[k % DOC_DESCRIPCIONES.length],
       archivo: `adjunto_${row.tituloSerie}_${row.tituloNumero}_${k + 1}.pdf`,
     }))
+    // Una parte de los verificados sin problemas ya está lista para enviar (generador aparte, para no alterar el resto)
+    const rl = rng(((i + 1) * 69069 + 5) % 4294967296)
+    rl()
+    if (row.tituloStep === D_TituloStep.VERIFICADO && rl() < 0.35 && chequearTitulo(row).problemas.length === 0) {
+      row.tituloStep = D_TituloStep.LISTO_ENVIAR
+      row.listoPor = pick(rl, OPERADORES)
+    }
     const ev = eventosDe(row)
     const ultimo = ev[ev.length - 1]
     row.tituloUltimoApeNom = ultimo.operador
@@ -233,6 +243,7 @@ export function eventosDe(row) {
     return { ...e, fecha: d }
   }
   if (row.verificadoPor) ev.push({ accion: 'VERIFICADO', operador: row.verificadoPor, fecha: row.verificadoFecha || sig(4 + (row.tituloNumero % 9)) })
+  if (row.listoPor) ev.push({ accion: 'LISTO_ENVIAR', operador: row.listoPor, fecha: row.listoFecha || sig(1 + (row.tituloNumero % 4)) })
   if (row.aprobadoPor) ev.push({ accion: 'APROBADO', operador: row.aprobadoPor, fecha: row.aprobadoFecha || sig(3 + (row.tituloAluID % 11)) })
   if (row.rechazadoPor) ev.push({ accion: 'RECHAZADO', operador: row.rechazadoPor, fecha: row.rechazadoFecha || sig(2 + (row.tituloAluID % 7)) })
   if (row.anuladoPor) ev.push({ accion: 'ANULADO', operador: row.anuladoPor, fecha: row.anuladoFecha || sig(15 + (row.tituloAluID % 20)) })
@@ -247,6 +258,7 @@ export function historialDe(row) {
   const detalle = {
     FIRMADO: 'El director firmó el título y lo envió a la Dirección de Títulos.',
     VERIFICADO: 'La Dirección de Títulos verificó los datos del título y del analítico.',
+    LISTO_ENVIAR: 'Chequeo para Nación completo: el título quedó listo para enviar.',
     APROBADO: 'Título legalizado y enviado a Nación.',
     RECHAZADO: row.tituloRechazo ? `Motivo: ${row.tituloRechazo}` : 'Título rechazado.',
     ANULADO: `Título anulado en Nación.${row.tituloAnulacion ? ` Motivo: ${row.tituloAnulacion}` : ''}`,

@@ -49,6 +49,12 @@ export default function DetalleTitulo({ row: r, ld, proceso, onClose }) {
         )}
         <dt>Verificado por</dt>
         <dd>{conFecha(r.verificadoPor, r.verificadoFecha)}</dd>
+        {r.listoPor && (
+          <>
+            <dt>Listo para enviar</dt>
+            <dd>{conFecha(r.listoPor, r.listoFecha)}</dd>
+          </>
+        )}
         <dt>Legalizado por</dt>
         <dd>{conFecha(r.aprobadoPor, r.aprobadoFecha)}</dd>
         {r.rechazadoPor && (
