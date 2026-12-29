@@ -223,7 +223,7 @@ const STAT_CARDS = [
 
 // data / f se reciben de App para conservarlos al navegar a Estadísticas y volver. data ya viene limitada a las
 // escuelas asignadas al usuario; setData actúa sobre el conjunto completo.
-export default function HWWTitulos({ data, setData, f, setF, operador, operable, admin, sinEscuelas }) {
+export default function HWWTitulos({ data, setData, f, setF, operador, operable, admin, sinEscuelas, onAsistente }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState(null)
@@ -472,6 +472,11 @@ export default function HWWTitulos({ data, setData, f, setF, operador, operable,
             <div className="total-num">{rows.length}</div>
             <div className="total-label">títulos en la selección</div>
             <div className="head-actions">
+              {onAsistente && (
+                <a className="btn-pill btn-asistente" href="#/asistente">
+                  <IconClipboardCheck /> Asistente de títulos
+                </a>
+              )}
               {admin && (
                 <a className="btn-pill" href="#/usuarios">
                   <IconUsers /> Usuarios y escuelas
@@ -644,6 +649,9 @@ export default function HWWTitulos({ data, setData, f, setF, operador, operable,
                 Quitar selección
               </button>
             )}
+            <button type="button" className="btn-pill" disabled={aValidar.length === 0} onClick={() => onAsistente(aValidar.map(claveTitulo))}>
+              <IconEye /> Revisar con el asistente{aValidar.length ? ` (${aValidar.length})` : ''}
+            </button>
             <button type="button" className="btn-pill" disabled={aValidar.length === 0} onClick={onValidarSeleccionados}>
               <IconClipboardCheck /> Validar y pasar a Listo{aValidar.length ? ` (${aValidar.length})` : ''}
             </button>

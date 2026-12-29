@@ -9,7 +9,7 @@
 // de forma explícita con "Todas las escuelas".
 import { DIRECTORES, ESCUELAS, OPERADORES } from './mockTitulos.js'
 
-export const ROL = { ADMIN: 'Administrador/a', OPERADOR: 'Operador/a', DIRECTOR: 'Director/a' }
+export const ROL = { ADMIN: 'Administrador/a', OPERADOR: 'Operador/a', DIRECTOR: 'Director/a', ESCUELA: 'Títulos de escuela' }
 export const CLAVE_DEMO = 'demo'
 
 const usuario = (cod, nombre, rol) => ({ cod, nombre, rol })
@@ -17,14 +17,18 @@ export const USUARIOS = [
   usuario('admin', 'ADMINISTRADOR DEMO', ROL.ADMIN),
   ...OPERADORES.map((n, i) => usuario(`operador${i + 1}`, n, ROL.OPERADOR)),
   ...DIRECTORES.map((n, i) => usuario(`director${i + 1}`, n, ROL.DIRECTOR)),
+  usuario('escuela1', 'TITULOS ESCUELA UNO', ROL.ESCUELA),
+  usuario('escuela2', 'TITULOS ESCUELA DOS', ROL.ESCUELA),
 ]
 
 export const claveEscuela = (cue, anexo) => `${cue}-${anexo}`
 export const ESCUELAS_ASIGNABLES = ESCUELAS.map((e) => ({ clave: claveEscuela(e.cue, e.anexo), nombre: e.nombre }))
 
 export const esAdmin = (u) => u.rol === ROL.ADMIN
-// Verificar, legalizar, rechazar y anular son pasos de la Dirección de Títulos: el director solo consulta
-export const puedeOperar = (u) => u.rol !== ROL.DIRECTOR
+// Verificar, legalizar, rechazar y anular son pasos de la Dirección de Títulos: el director y la escuela solo consultan
+export const puedeOperar = (u) => u.rol === ROL.ADMIN || u.rol === ROL.OPERADOR
+// Con qué perfil usa el asistente de títulos (ver PERFIL en asistente.js); null: no lo usa
+export const perfilAsistente = (u) => (puedeOperar(u) ? 'direccion' : u.rol === ROL.ESCUELA ? 'escuela' : null)
 
 export function autenticar(cod, clave) {
   const u = USUARIOS.find((x) => x.cod === cod.trim().toLowerCase())
@@ -44,6 +48,8 @@ const ASIGNACIONES_INICIALES = {
   director3: algunas(2),
   director4: algunas(3),
   director5: algunas(4),
+  escuela1: algunas(0),
+  escuela2: algunas(1, 2),
 }
 
 export const asignacionDe = (asignaciones, u) => (esAdmin(u) ? { todas: true, escuelas: [] } : asignaciones[u.cod] || SIN_ESCUELAS)

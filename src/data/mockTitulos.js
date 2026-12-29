@@ -290,6 +290,7 @@ const PLAN = [
   ['LITERATURA', 'MATEMÁTICA', 'ECONOMÍA', 'FÍSICA', 'PSICOLOGÍA', 'INGLÉS', 'EDUCACIÓN FÍSICA'],
   ['LITERATURA', 'MATEMÁTICA', 'FILOSOFÍA', 'SOCIOLOGÍA', 'PROYECTO DE INVESTIGACIÓN', 'INGLÉS', 'EDUCACIÓN FÍSICA'],
 ]
+export const TOTAL_MATERIAS_PLAN = PLAN.flat().length
 const ANIOS_TXT = ['PRIMER AÑO', 'SEGUNDO AÑO', 'TERCER AÑO', 'CUARTO AÑO', 'QUINTO AÑO']
 const ORIENTACIONES = ['Ciencias Sociales y Humanidades', 'Ciencias Naturales', 'Economía y Administración', 'Comunicación', 'Arte']
 
@@ -303,6 +304,11 @@ const fechaLarga = (d) => ({ dia: d.getDate(), mes: MESES[d.getMonth()], anio: d
 
 const PAISES_EXT = ['BOLIVIA', 'CHILE', 'PARAGUAY']
 const PROVINCIAS = ['NEUQUÉN', 'NEUQUÉN', 'NEUQUÉN', 'RÍO NEGRO', 'MENDOZA', 'BUENOS AIRES']
+
+// Orden de las materias dentro de cada año de cursada: por fecha de aprobación (año y mes), de menor a mayor. Con la
+// misma fecha se respeta el orden del plan; las que no tienen fecha van al final.
+const fechaMateria = (m) => (m.anio === '' ? Number.MAX_SAFE_INTEGER : m.anio * 12 + MES_CORTO.indexOf(m.mes))
+const porFecha = (a, b) => fechaMateria(a) - fechaMateria(b)
 
 // Datos del analítico / JSON para Nación (mock de lo que arma PTituloToJson). Unos pocos títulos tienen un
 // faltante deliberado (ver FALTANTES_DEMO) para probar el chequeo.
@@ -339,7 +345,7 @@ export function analiticoDe(row) {
         anio: sinNota || sinFecha ? '' : anio,
         establecimiento: 'Este Establecimiento',
       }
-    }),
+    }).sort(porFecha),
   }))
   const notas = anios.flatMap((a) => a.materias.map((m) => m.nota)).filter((x) => x != null)
   const promedio = notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : 0
@@ -394,6 +400,15 @@ export function analiticoDe(row) {
     otorgado: fechaLarga(row.tituloFechaPrim),
     director: row.tituloDirector,
   }
+}
+
+// Cursado del alumno, un registro por año del plan (mock de lo que muestra HViewCursado). Lo usa el asistente.
+export function cursadoDe(row) {
+  const a = analiticoDe(row)
+  const division = 'ABCD'[row.tituloAluID % 4]
+  return a.anios
+    .map((an, i) => ({ ciclo: a.egreso.anio - a.anios.length + 1 + i, anio: an.titulo, curso: `${i + 1}° ${division}`, escuela: row.escuelaNombreCorto }))
+    .filter((_, i) => !(row.faltante === 'cursado' && i === 2))
 }
 
 // ---------- Chequeo previo al envío a Nación ----------
@@ -489,4 +504,64 @@ export function chequearTitulo(row) {
 }
 
 // Al final del módulo: build() usa eventosDe() y las constantes declaradas arriba.
-export const TITULOS = build()
+const EMITIDOS = build()
+
+// Títulos recién creados por la escuela, todavía sin enviar a la firma (estado CREADO). Solo los ve el asistente: la
+// grilla y las estadísticas arrancan en FIRMADO, igual que HWWTitulos. Algunos tienen un error para probar cada paso.
+const CREADOS_POR_ESCUELA = [5, 4, 3]
+const FALTANTES_CREADOS = { 1: 'lugarNac', 3: 'cursado', 6: 'adjuntos', 8: 'nota' }
+const CREADO_DUPLICADO = 4 // su alumno ya tiene un título legalizado
+function buildCreados() {
+  const r = rng(20261229)
+  r()
+  const escuelas = CREADOS_POR_ESCUELA.flatMap((n, i) => Array(n).fill(i))
+  return escuelas.map((e, i) => {
+    const esc = ESCUELAS[e]
+    const faltante = FALTANTES_CREADOS[i] || ''
+    const previo = i === CREADO_DUPLICADO ? EMITIDOS.find((x) => x.escuelaCue === esc.cue && x.tituloStep === D_TituloStep.APROBADO) : null
+    const numero = 5001 + i
+    const fechaCreado = new Date(2026, 11, 21 + (i % 5), 9, 30)
+    const docs = faltante === 'adjuntos' ? 0 : 2 + Math.floor(r() * 3)
+    return {
+      tituloSerie: 2026,
+      tituloNumero: numero,
+      escuelaCue: esc.cue,
+      escuelaAnexo: esc.anexo,
+      escuelaNombreCorto: esc.nombre,
+      tituloAluID: previo?.tituloAluID ?? 900001 + i * 37,
+      tituloAluApeNom: previo?.tituloAluApeNom ?? `${pick(r, APELLIDOS)} ${pick(r, APELLIDOS)} ${pick(r, NOMBRES)}`,
+      tituloAluDoc: previo?.tituloAluDoc ?? 47000000 + Math.floor(r() * 1999999),
+      tituloDocumento: docs,
+      documentos: Array.from({ length: docs }, (_, k) => ({ nro: k + 1, desc: DOC_DESCRIPCIONES[k], archivo: `adjunto_2026_${numero}_${k + 1}.pdf` })),
+      tituloRechazo: '',
+      tituloFechaPrim: fechaCreado,
+      tituloDirector: DIRECTORES[e],
+      tituloStep: D_TituloStep.CREADO,
+      tituloFirmaFecha: fechaCreado,
+      tituloUltimoApeNom: 'SISTEMA',
+      verificadoPor: '',
+      aprobadoPor: '',
+      rechazadoPor: '',
+      anuladoPor: '',
+      tituloAnulacion: '',
+      tituloUrgente: false,
+      tituloAnaliticoTieneJson: true,
+      tituloAnaliticoID: '',
+      tituloAnaliticoSerie: '',
+      tituloAnaliticoCod: '',
+      tituloAnaliticoDesc: '',
+      tituloAnaliticoURL: '',
+      planCod: '120',
+      faltante,
+      firmaApe: '',
+      firmaNom: '',
+      firmaCuit: '',
+      firmaCargo: '',
+    }
+  })
+}
+
+// Creado o confeccionado: todavía en la escuela, sin la firma del director
+export const enEscuela = (row) => row.tituloStep === D_TituloStep.CREADO || row.tituloStep === D_TituloStep.SIN_FIRMAR
+
+export const TITULOS = [...EMITIDOS, ...buildCreados()]
