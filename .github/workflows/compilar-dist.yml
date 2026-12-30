@@ -1,0 +1,45 @@
+# Recompila dist/ en cada push a main y lo deja commiteado en la misma rama.
+# GitHub Pages publica la rama main tal cual, y el sitio se abre desde /dist/,
+# así que alcanza con subir los cambios de src/: la compilación la hace este workflow.
+name: Compilar dist
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'dist/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compilar-dist
+  cancel-in-progress: false
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Commitear dist si cambió
+        run: |
+          git add -A dist
+          if git diff --cached --quiet; then
+            echo "dist ya estaba actualizado; no hay nada que commitear."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Recompilar dist"
+          git push
